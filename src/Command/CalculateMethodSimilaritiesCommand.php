@@ -71,13 +71,13 @@ class CalculateMethodSimilaritiesCommand extends Command
             return '' !== $methodTitle;
         })));
 
-        // Fetch methods which don't have similarity indexes (optionally filtered by title)
+        // Fetch methods without a completed self-pair marker (optionally filtered by title).
         try {
             if ([] === $requestedMethods) {
                 $methods = $this->connection->executeQuery(
                     'SELECT title, stage, notationexpanded AS "notationExpanded", lengthoflead AS "lengthOfLead"
                       FROM methods
-                      LEFT OUTER JOIN methods_similar ON (title = method1_title)
+                      LEFT OUTER JOIN methods_similar ON (title = method1_title AND title = method2_title)
                      WHERE (method1_title IS NULL)
                      ORDER BY stage ASC'
                 )->fetchAllAssociative();
@@ -85,7 +85,7 @@ class CalculateMethodSimilaritiesCommand extends Command
                 $methods = $this->connection->executeQuery(
                     'SELECT title, stage, notationexpanded AS "notationExpanded", lengthoflead AS "lengthOfLead"
                       FROM methods
-                      LEFT OUTER JOIN methods_similar ON (title = method1_title)
+                      LEFT OUTER JOIN methods_similar ON (title = method1_title AND title = method2_title)
                      WHERE (method1_title IS NULL)
                        AND (title IN (?))
                      ORDER BY stage ASC',
