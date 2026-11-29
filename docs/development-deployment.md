@@ -19,13 +19,7 @@ Blueline targets stable long-term-support tooling where practical:
 
 ## Preferred development setup
 
-Open the repository in Visual Studio Code and choose **Reopen in Container** when prompted. The configuration is in `.devcontainer/`; its post-create step runs `./bin/provision`, and its post-start step starts FrankenPHP and the image server.
-
-If provisioning did not complete, rerun it from the repository root:
-
-```sh
-./bin/provision
-```
+Open the repository in Visual Studio Code and choose **Reopen in Container** when prompted. The configuration is in `.devcontainer/`; its post-create step runs `./bin/provision` to install packages and configure the application, but you will need to import data (on first run) once the container as started.
 
 ### Provisioning behavior
 

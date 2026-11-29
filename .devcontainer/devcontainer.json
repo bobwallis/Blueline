@@ -1,11 +1,13 @@
 {
 	"name": "Blueline",
-	"build": {
-		"dockerfile": "Dockerfile",
-		"context": "."
+	"image": "mcr.microsoft.com/devcontainers/base:trixie",
+	"containerEnv": {
+		"LANG": "C.UTF-8",
+		"LC_ALL": "C.UTF-8"
 	},
 	"mounts": [
-		"source=blueline-postgres-data,target=/var/lib/postgresql,type=volume"
+		"source=blueline-postgres-data-v2,target=/var/lib/postgresql,type=volume",
+		"source=blueline-postgres-config,target=/etc/postgresql,type=volume"
 	],
 
 	// Set *default* container specific settings.json values on container create.
@@ -54,6 +56,7 @@
 	},
 	// Connect as a non-root user. See https://aka.ms/vscode-remote/containers/non-root.
 	"remoteUser": "vscode",
+	"onCreateCommand": "printf '%s\\n' 'vscode ALL=(postgres) NOPASSWD: ALL' | sudo install -m 0440 /dev/stdin /etc/sudoers.d/blueline-postgres",
 	"postCreateCommand": "chmod +x bin/provision && ./bin/provision",
 	"postStartCommand": "if command -v pg_ctlcluster >/dev/null 2>&1; then pg_isready -h localhost -p 5432 >/dev/null 2>&1 || sudo pg_ctlcluster 17 main start; fi; bash ./bin/start-dev-frankenphp && bash ./bin/start-dev-image-server"
 }
