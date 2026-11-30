@@ -21,10 +21,10 @@ class MethodSimilarity
 {
     public static function calculate($rowArray1, $rowArray2, $stage, $limit = INF)
     {
-        // Generate the rounds row for this stage
-        $rounds = PlaceNotation::rounds($stage);
-
         // Convert arrays to the right format if needed
+        if (!is_array($rowArray1) || !is_array($rowArray2)) {
+            $rounds = PlaceNotation::rounds($stage);
+        }
         if (!is_array($rowArray1)) {
             $rowArray1 = array_map('implode', PlaceNotation::apply(PlaceNotation::explodedToPermutations($stage, PlaceNotation::explode($rowArray1)), $rounds));
         }
@@ -63,8 +63,12 @@ class MethodSimilarity
         // Wagner-Fischer only actually needs the "previous" row and "current" row, so just keep those
         // in memory and swap them on each iteration.
         $prevD = range(0, $count2 - 1);
-        $currD = [];
         $hasFiniteLimit = is_finite($limit);
+        $currD = array_fill(0, $count2, $limit);
+        // Upper bound for the band width in the Wagner-Fischer algorithm. Use to short-cut calculations outside the possible band.
+        $bandWidth = $hasFiniteLimit && $limit > 0 && $limit < max($count1, $count2)
+            ? (int) ceil($limit) - 1
+            : max($count1, $count2);
 
         // Cap initialization row at $limit — values beyond the limit can never
         // contribute to a below-limit path, and capping them lets the row-level
@@ -82,7 +86,18 @@ class MethodSimilarity
             $row1_i = $rowArray1[$i];
             $rowMin = $currD[0];
 
-            for ($j = 1; $j < $count2; ++$j) {
+            // A cell outside this band needs at least $limit insertions or deletions.
+            $firstColumn = max(1, $i - $bandWidth);
+            $lastColumn = min($count2 - 1, $i + $bandWidth);
+            if ($firstColumn > 1 && $firstColumn <= $count2) {
+                $currD[$firstColumn - 1] = $limit;
+            }
+            if ($lastColumn < $count2 - 1) {
+                $currD[$lastColumn + 1] = $limit;
+                $currD[$count2 - 1] = $limit;
+            }
+
+            for ($j = $firstColumn; $j <= $lastColumn; ++$j) {
                 $prev_j_minus_1 = $prevD[$j - 1];
 
                 $min_val = $limit;
@@ -130,10 +145,11 @@ class MethodSimilarity
                 return $limit;
             }
 
-            // Swap arrays to move to the next row
+            // Swap arrays to move to the next row. Unset the temporary variable to free memory.
             $temp = $prevD;
             $prevD = $currD;
             $currD = $temp;
+            unset($temp);
         }
 
         // The answer is then the last calculated value of the final iteration

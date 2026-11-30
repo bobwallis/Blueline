@@ -12,6 +12,44 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[RunTestsInSeparateProcesses]
 class ZCalculateMethodSimilaritiesInteractiveTest extends CommandTestCase
 {
+    public function testInterruptedCalculationResumesMethodsWithExistingPairs(): void
+    {
+        $this->assertInterruptedCalculationResumes([]);
+    }
+
+    public function testTargetedInterruptedCalculationResumesMethodsWithExistingPairs(): void
+    {
+        $this->assertInterruptedCalculationResumes(['methods' => ['Incomplete', 'Known']]);
+    }
+
+    public function testTopUpUsesTheLargerLimitForAnExistingMethod(): void
+    {
+        $this->connection->beginTransaction();
+        try {
+            $this->createTemporarySimilarityTables();
+            $this->dbExec(
+                'INSERT INTO methods (title, stage, notationexpanded, notation, lengthoflead) VALUES (?, 8, ?, ?, 38), (?, 8, ?, ?, 40)',
+                [
+                    'New',
+                    'x38x14x12x1258x16x12x38x14x56.78.56x14x38x12x16x1258x12x14x38x12',
+                    'x38x14x12x1258x16x12x38x14x56.78.56x14x38x12x16x1258x12x14x38x12',
+                    'Existing',
+                    'x38x14x12x1258x16x12x38x1456x56x78x56x1456x38x12x16x1258x12x14x38x12',
+                    'x38x14x12x1258x16x12x38x1456x56x78x56x1456x38x12x16x1258x12x14x38x12',
+                ]
+            );
+            $this->dbExec("INSERT INTO methods_similar (method1_title, method2_title, similarity) VALUES ('Existing', 'Existing', 0)");
+
+            [$exitCode, $output] = $this->executeCommand('blueline:calculateMethodSimilarities');
+            $this->assertSame(0, $exitCode);
+            $this->assertNoConsoleErrors($output);
+            $this->assertSame(2, $this->dbCount('SELECT COUNT(*) FROM methods_similar WHERE method1_title <> method2_title AND similarity = 3.25'));
+            $this->assertSame(2, $this->dbCount('SELECT COUNT(*) FROM methods_similar WHERE method1_title = method2_title'));
+        } finally {
+            $this->connection->rollBack();
+        }
+    }
+
     public function testCalculateMethodSimilaritiesCanTargetSpecificMethods(): void
     {
         $targetMethods = [
@@ -123,5 +161,65 @@ class ZCalculateMethodSimilaritiesInteractiveTest extends CommandTestCase
                 );
             }
         }
+    }
+
+    private function assertInterruptedCalculationResumes(array $arguments): void
+    {
+        $this->connection->beginTransaction();
+        try {
+            $this->createTemporarySimilarityTables();
+            $this->dbExec(
+                "INSERT INTO methods (title, stage, notationexpanded, notation, lengthoflead) VALUES
+                        ('Incomplete', 6, 'x16x16', 'x16x16', 4),
+                        ('Known', 6, 'x16x16', 'x16x16', 4),
+                        ('New', 6, 'x16x16', 'x16x16', 4)"
+            );
+            $this->dbExec(
+                "INSERT INTO methods_similar (method1_title, method2_title, similarity) VALUES
+                        ('Incomplete', 'Known', 0.5),
+                        ('Known', 'Incomplete', 0.5),
+                        ('Known', 'Known', 0),
+                        ('New', 'New', 0)"
+            );
+
+            [$exitCode, $output] = $this->executeCommand('blueline:calculateMethodSimilarities', $arguments);
+            $this->assertSame(0, $exitCode);
+            $this->assertNoConsoleErrors($output);
+            $this->assertSame(7, $this->dbCount('SELECT COUNT(*) FROM methods_similar'));
+            $this->assertSame(1, $this->dbCount("SELECT COUNT(*) FROM methods_similar WHERE method1_title = 'Incomplete' AND method2_title = 'Incomplete'"));
+            $this->assertSame(2, $this->dbCount("SELECT COUNT(*) FROM methods_similar WHERE (method1_title = 'Incomplete' AND method2_title = 'New') OR (method1_title = 'New' AND method2_title = 'Incomplete')"));
+            $this->assertSame(2, $this->dbCount("SELECT COUNT(*) FROM methods_similar WHERE ((method1_title = 'Incomplete' AND method2_title = 'Known') OR (method1_title = 'Known' AND method2_title = 'Incomplete')) AND similarity = 0.5"));
+
+            [$exitCode, $output] = $this->executeCommand('blueline:calculateMethodSimilarities', $arguments);
+            $this->assertSame(0, $exitCode);
+            $this->assertNoConsoleErrors($output);
+            $this->assertSame(7, $this->dbCount('SELECT COUNT(*) FROM methods_similar'));
+        } finally {
+            $this->connection->rollBack();
+        }
+    }
+
+    private function createTemporarySimilarityTables(): void
+    {
+        $this->dbExec(
+            'CREATE TEMPORARY TABLE methods (
+                title TEXT PRIMARY KEY,
+                stage INTEGER NOT NULL,
+                notationexpanded TEXT NOT NULL,
+                notation TEXT NOT NULL,
+                lengthoflead INTEGER NOT NULL
+            ) ON COMMIT DROP'
+        );
+        $this->dbExec(
+            'CREATE TEMPORARY TABLE methods_similar (
+                method1_title TEXT NOT NULL,
+                method2_title TEXT NOT NULL,
+                similarity DOUBLE PRECISION,
+                onlydifferentoverleadend BOOLEAN,
+                onlydifferentoverhalflead BOOLEAN,
+                onlydifferentoverleadendandhalflead BOOLEAN,
+                PRIMARY KEY (method1_title, method2_title)
+            ) ON COMMIT DROP'
+        );
     }
 }

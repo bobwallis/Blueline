@@ -106,7 +106,7 @@ class CalculateMethodSimilaritiesCommand extends Command
                 throw new \RuntimeException('Question helper is not available.');
             }
             $output->writeln('<comment>There\'s '.number_format(count($methods)).' methods without similarity information. Calculating it can take some time (a few hours for the whole method library).</comment>');
-            $output->writeln('<comment>If you prefer then skip this step and run this command later:</comment> \'symfony console blueline:calculateMethodSimilarities\'');
+            $output->writeln('<comment>If you prefer then skip this step and run this command later:</comment> \'symfony console blueline:calculateMethodSimilarities --no-debug\'');
             $question = new ConfirmationQuestion('Continue calculating similarities? (Y/N) ', false);
             if (!$helper->ask($input, $output, $question)) {
                 return 0;
@@ -119,6 +119,30 @@ class CalculateMethodSimilaritiesCommand extends Command
             $rounds[$i] = PlaceNotation::rounds($i);
         }
 
+        // Keep the cache local to this run and bound its size by the number of rows.
+        $cachedStage = null;
+        $cachedRows = [];
+        $cachedRowCount = 0;
+        $methodRows = static function (string $notation, int $stage) use ($rounds, &$cachedStage, &$cachedRows, &$cachedRowCount): array {
+            if ($stage !== $cachedStage) {
+                $cachedStage = $stage;
+                $cachedRows = [];
+                $cachedRowCount = 0;
+            }
+
+            if (isset($cachedRows[$notation])) {
+                return $cachedRows[$notation];
+            }
+
+            $rows = array_map('implode', PlaceNotation::apply(PlaceNotation::explodedToPermutations($stage, PlaceNotation::explode($notation)), $rounds[$stage]));
+            if ($cachedRowCount + count($rows) <= 350000) {
+                $cachedRows[$notation] = $rows;
+                $cachedRowCount += count($rows);
+            }
+
+            return $rows;
+        };
+
         // Set-up the progress bar
         $progress = new ProgressBar($output, count($methods));
         $progress->setBarWidth($targetConsoleWidth - (strlen((string) count($methods)) * 2) - 10);
@@ -130,17 +154,22 @@ class CalculateMethodSimilaritiesCommand extends Command
                LEFT OUTER JOIN methods_similar ON (title = method1_title AND method2_title = ?)
               WHERE (stage = ? AND title != ? AND method1_title IS NULL AND (ABS(lengthoflead - ?) < 1 OR ABS(lengthoflead - ?) < FLOOR((CASE WHEN ? < lengthoflead THEN ? ELSE lengthoflead END)/10)))'
         );
+        $processedStage = null;
+        $processedMethods = [];
         foreach ($methods as $method) {
+            $methodStage = (int) $method['stage'];
+            if ($methodStage !== $processedStage) {
+                $processedStage = $methodStage;
+                $processedMethods = [];
+            }
+
             try {
-                $this->connection->transactional(function () use ($method, $rounds, $comparisonStatement): void {
+                $this->connection->transactional(function () use ($method, $methodStage, $methodRows, $comparisonStatement, $processedMethods): void {
                     // Generate the array for the method we're generating indexes for
-                    $notationExploded = PlaceNotation::explode($method['notationExpanded']);
-                    $notationPermutations = PlaceNotation::explodedToPermutations($method['stage'], $notationExploded);
-                    $methodRowArray = array_map('implode', PlaceNotation::apply($notationPermutations, $rounds[$method['stage']]));
+                    $methodRowArray = $methodRows($method['notationExpanded'], $methodStage);
 
                     // Get methods to compare against
                     $methodTitle = (string) $method['title'];
-                    $methodStage = (int) $method['stage'];
                     $methodLengthOfLead = (int) $method['lengthOfLead'];
 
                     $comparisonStatement->bindValue(1, $methodTitle, ParameterType::STRING);
@@ -154,11 +183,15 @@ class CalculateMethodSimilaritiesCommand extends Command
                     $comparisons = $comparisonStatement->executeQuery()->fetchAllAssociative();
 
                     // Compare each one and add to the similarity table (if similar enough)
-                    // limit is a heuristic threshold: if distance is >= 10% of lead
-                    // length we skip storing it to keep the table useful and compact.
-                    $limit = max(1, floor($method['lengthOfLead'] / 10));
                     foreach ($comparisons as $comparison) {
-                        $similar = MethodSimilarity::calculate($methodRowArray, $comparison['notationExpanded'], $method['stage'], $limit);
+                        // Earlier completed methods have already compared this pair, including rejections.
+                        if (isset($processedMethods[$comparison['title']])) {
+                            continue;
+                        }
+
+                        $limit = max(1, floor(max($methodLengthOfLead, (int) $comparison['lengthOfLead']) / 10));
+                        $comparisonRows = $methodRows($comparison['notationExpanded'], $methodStage);
+                        $similar = MethodSimilarity::calculate($methodRowArray, $comparisonRows, $methodStage, $limit);
                         if ($similar < $limit) {
                             $this->similarityInsertBuffer[] = [
                                 'method1_title' => $method['title'],
@@ -209,10 +242,12 @@ class CalculateMethodSimilaritiesCommand extends Command
                     }
                 });
             } catch (\Throwable $exception) {
+                $this->similarityInsertBuffer = [];
                 $output->writeln('<error>Failed to query for methods to compare \''.$method['title'].'\' against: '.$exception->getMessage().'</error>');
                 continue;
             }
 
+            $processedMethods[$method['title']] = true;
             $progress->advance();
         }
         $progress->finish();
