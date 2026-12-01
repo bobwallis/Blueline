@@ -194,7 +194,8 @@ $method_extras_calls = [
     [
         'title' => 'Stedman Doubles',
         'calls' => [
-            'Single' => ['symbol' => 's', 'notation' => '45', 'every' => 6, 'from' => 0, 'cover' => 1],
+            'Single (Slow)' => ['symbol' => 's', 'notation' => '345', 'every' => 12, 'from' => 6, 'cover' => 1],
+            'Single (Quick)' => ['symbol' => 's', 'notation' => '145', 'every' => 12, 'from' => 0, 'cover' => 1],
         ],
         'callingpositions' => [],
         'ruleoffs' => ['every' => 6, 'from' => -3],

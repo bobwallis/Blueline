@@ -170,7 +170,7 @@ test('multipart projected heads are calculated from the displayed part endpoint'
 	assert.deepEqual(exportedRows(siril(method, touch), method.stage), prove(method, touch));
 });
 
-test('multiple calls within a rule-off segment retain their order and distinguish shared symbols', () => {
+test('multiple calls within a rule-off segment retain their order and share symbols', () => {
 	const method = compileMethod({
 		title: 'Multiple calls per segment', stage: 4, notation: 'x14x14',
 		ruleOffs: { every: 4, from: 0 },
@@ -183,13 +183,32 @@ test('multiple calls within a rule-off segment retain their order and distinguis
 	const layout = touchLayouts(method, touch);
 	assert.equal(layout.leads.length, 1);
 	assert.equal(layout.leads[0].row, '1234');
-	assert.equal(layout.leads[0].symbol, 'Red (-) Blue (-)');
+	assert.equal(layout.leads[0].symbol, '- -');
 	assert.deepEqual(layout.leads[0].word, touch.word);
 	assert.equal(layout.leads[0].partial, false);
-	assert.equal(describeTouch(method, touch).sequence, 'Red (-) Blue (-)');
+	assert.equal(describeTouch(method, touch).sequence, '- -');
 	assert.equal(describeTouch(method, touch).callsDescription, 'Red: 12. Calls can happen every 4 changes, and the first position is at change 2. Blue: 12. Calls can happen every 4 changes.');
 	const text = siril(method, touch);
-	assert.match(text, /"Red \(-\) Blue \(-\) @";/);
+	assert.match(text, /"- - @";/);
+	assert.deepEqual(exportedRows(text, method.stage), prove(method, touch));
+});
+
+test('shared call symbols preserve distinct aligned Siril definitions and multipart summaries', () => {
+	const method = compileMethod({
+		...bristol,
+		calls: {
+			Bob: { ...bristol.calls.Bob, symbol: 's' },
+			Single: bristol.calls.Single,
+		},
+	});
+	const touch = { phase: 0, length: 64, word: [2, 2] };
+	const description = describeTouch(method, touch);
+	assert.equal(description.sequence, 'x2 · s');
+	assert.equal(description.multipart, '2 parts; s');
+	assert.deepEqual(touchLayouts(method, touch).leads.map(lead => lead.symbol), ['s']);
+	const text = siril(method, touch);
+	assert.match(text, /^s = m, \+4, "s @";$/m);
+	assert.match(text, /^c2 = m, \+1234, "s @";$/m);
 	assert.deepEqual(exportedRows(text, method.stage), prove(method, touch));
 });
 

@@ -69,10 +69,10 @@ export function expandCalling (method, tokens, phase, length) {
 	return word;
 }
 
-function repeatedSequence (tokens, separator, allowRepeat) {
+function repeatedSequence (tokens, separator, allowRepeat, identities = tokens) {
 	if (allowRepeat) {
 		for (let length = 1; length <= tokens.length / 2; length++) {
-			if (tokens.length % length === 0 && tokens.every((token, i) => token === tokens[i % length])) {
+			if (tokens.length % length === 0 && identities.every((identity, i) => identity === identities[i % length])) {
 				return `x${tokens.length / length} · ${tokens.slice(0, length).join(separator)}`;
 			}
 		}
@@ -119,7 +119,7 @@ export function describeTouch (method, touch) {
 	// starts at the same method/call phase. This only compresses the display.
 	if (partLength < touch.length) {
 		const callsPerLead = method.points.filter(Boolean).length;
-		multipart = `${touch.length / partLength} parts; ${Array.from(touch.word.slice(0, partLength / method.length * callsPerLead), call => callSymbol(method, call)).join(' ')}`;
+		multipart = `${touch.length / partLength} parts; ${Array.from(touch.word.slice(0, partLength / method.length * callsPerLead), call => method.calls[call].symbol).join(' ')}`;
 	}
 	// "(p)" marks a plain continuation to the next rule-off, not an extra call.
 	// Finishing inside a selected block instead gets an incomplete-call label.
@@ -137,7 +137,7 @@ export function describeTouch (method, touch) {
 		try {
 			const expanded = expandCalling(method, tokens, touch.phase, touch.length);
 			if (expanded.length === touch.word.length && expanded.every((c, i) => c === touch.word[i])) {
-				calling = repeatedSequence(tokens.map(token => `${method.calls[token.call].symbol === 's' ? 's' : method.calls[token.call].symbol === '-' ? '' : `${method.calls[token.call].symbol}:`}${token.position}`), ' ', !partial && !proof.incompleteCall);
+				calling = repeatedSequence(tokens.map(token => `${method.calls[token.call].symbol === 's' ? 's' : method.calls[token.call].symbol === '-' ? '' : `${method.calls[token.call].symbol}:`}${token.position}`), ' ', !partial && !proof.incompleteCall, tokens.map(token => `${token.call}:${token.position}`));
 			}
 		} catch (error) {
 			if (!(error instanceof AmbiguousCallingError) && !(error instanceof FalseTouchError)) throw error;
@@ -147,7 +147,7 @@ export function describeTouch (method, touch) {
 	return {
 		duration: duration(touch.length, method.stage),
 		calling: calling ? `${calling}${partial && !proof.incompleteCall ? ' (p)' : ''}` : null,
-		sequence: `${repeatedSequence(Array.from(touch.word, call => callSymbol(method, call)), ' ', !partial && !proof.incompleteCall)}${partial && !proof.incompleteCall ? ' (p)' : ''}`,
+		sequence: `${repeatedSequence(Array.from(touch.word, call => method.calls[call].symbol), ' ', !partial && !proof.incompleteCall, touch.word)}${partial && !proof.incompleteCall ? ' (p)' : ''}`,
 		multipart,
 		start: `${touch.phase === 0 ? 'Plain-course start' : `Rounds after change ${touch.phase} of the lead`}${opening.partial ? `: The initial ${headUnit}-head shown in brackets is not rung; the touch starts on change ${opening.segmentChange} of the initial ${headUnit}` : ''}`,
 		headUnit,
@@ -176,11 +176,6 @@ function unfinishedSegmentHead (method, proof, end = proof.steps.length) {
 	throw new Error('Could not find the unfinished segment end.');
 }
 
-function callSymbol (method, call) {
-	const { symbol, title } = method.calls[call];
-	return method.calls.slice(1).filter(entry => entry.symbol === symbol).length > 1 ? `${title} (${symbol})` : symbol;
-}
-
 function presentationSegments (method, proof, length) {
 	const leads = [];
 	let from = 0;
@@ -196,7 +191,7 @@ function presentationSegments (method, proof, length) {
 			end: i + 1,
 			row: !boundary ? unfinishedSegmentHead(method, proof, i + 1) : proof.rows[i].map(PlaceNotation.bellToChar).join(''),
 			call: called[0]?.call || 0,
-			symbol: called.map(entry => callSymbol(method, entry.call)).join(' '),
+			symbol: called.map(entry => method.calls[entry.call].symbol).join(' '),
 			word: decisions.map(entry => entry.call),
 			partial: !boundary,
 		});
@@ -436,7 +431,7 @@ export function siril (method, touch) {
 					if (!method.choices[start].includes(call)) continue;
 					const name = `${names[call]}${suffix}`;
 					const last = call ? method.calls[call].tokens || [method.calls[call].notation] : Array.from({ length: cover }, (_, offset) => method.tokens[(start + offset) % method.length]);
-					const symbol = call ? callSymbol(method, call) : ' ';
+					const symbol = call ? method.calls[call].symbol : ' ';
 					definitions.set(name, `${notation ? `${commonName}, ` : ''}${sirilNotation(method, last)}, ${JSON.stringify(`${call ? `${symbol} ` : '  '}${rowPadding}@`)}`);
 				}
 			}
@@ -445,7 +440,7 @@ export function siril (method, touch) {
 		} else {
 			// Literal segments also handle calls displaced from rule-offs or
 			// spanning them. Printing never introduces additional rung changes.
-			const symbol = decisions.filter(Boolean).map(call => callSymbol(method, call)).join(' ');
+			const symbol = decisions.filter(Boolean).map(call => method.calls[call].symbol).join(' ');
 			const head = !boundary ? `(${unfinishedSegmentHead(method, proof)})` : '@';
 			const padding = i === steps.length - 1 && !boundary ? '' : rowPadding;
 			const marker = symbol ? `${symbol} ${padding}${head}` : `${boundary || opening.partial ? '  ' : ' '}${padding}${head}`;
