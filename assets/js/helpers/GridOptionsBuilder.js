@@ -3,7 +3,7 @@ import PlaceNotation from './PlaceNotation.js';
 import MeasureCanvasText from './MeasureCanvasText.js';
 
 /**
- * Build lazily-evaluated Grid option objects for plain-course and call views.
+ * Build lazily-evaluated Grid option objects for plain-course, plain-preview and call views.
  *
  * The builder precomputes method metadata (lead heads, hunt bells, working-bell
  * groups) and exposes style-specific factories under `gridOptions` for numbers,
@@ -16,6 +16,7 @@ import MeasureCanvasText from './MeasureCanvasText.js';
  * @property {number|string} stage Number of bells in the method.
  * @property {string} notation Place notation for the method.
  * @property {Object<string, {notation: string, from: number, every: number, cover: number}>} [calls] Optional call definitions keyed by call title.
+ * @property {Object<string, {from: number, every: number}>} [allCalls] Unfiltered calls used to check Plain-preview eligibility.
  * @property {'lightest'} [workingBell] Optional working bell selection mode.
  * @property {number} [fontSize] Base font size used to derive dimensions.
  * @property {{from: number, every: number, show?: boolean, stroke?: string, width?: number, cap?: string, dash?: number[]}} [ruleOffs] Rule-off positioning and style.
@@ -29,7 +30,10 @@ import MeasureCanvasText from './MeasureCanvasText.js';
  *
  * @param {GridBuilderInput} options Method and rendering options.
  * @returns {Object} Builder instance with `gridOptions.plainCourse` and
- * `gridOptions.calls` lazy factories for each visual style.
+ * `gridOptions.calls` lazy factories for each visual style, and
+ * `gridOptions.plain.grid`, which returns one uncalled comparison or null.
+ * Plain uses the first displayed call's span when all calls share a position
+ * and occur once per lead.
  */
 var GridOptionsBuilder = function (options) {
 	var i, j, k, l;
@@ -134,7 +138,14 @@ var GridOptionsBuilder = function (options) {
 	};
 
 	// Calls
-	var sharedCallsGridOptions = [];
+	var sharedCallsGridOptions = [],
+		sharedPlainGridOptions = null,
+		allCalls = Object.values(options.allCalls || options.calls || {}),
+		showPlain = allCalls.length > 0 && allCalls.every(function (call) {
+			return call.from === allCalls[0].from &&
+				call.every === allCalls[0].every &&
+				call.every === this.notation.exploded.length;
+		}, this);
 	if (typeof options.calls === 'object') {
 		for (var callTitle in options.calls) {
 			if (Object.prototype.hasOwnProperty.call(options.calls, callTitle)) {
@@ -152,13 +163,28 @@ var GridOptionsBuilder = function (options) {
 					notationExploded = notationExploded.concat(notationExploded);
 				}
 
+				var padding = Math.max(3, Math.floor((this.notation.exploded.length - 7) / 4)),
+					start = Math.max(0, (call.from + call.every - 1) - padding),
+					plainPreview = null;
+				if (showPlain && sharedPlainGridOptions === null) {
+					var plainEnd = Math.min(notationExploded.length, call.from + call.every - 1 + call.cover + padding),
+						plainExploded = notationExploded.slice(start, plainEnd),
+						plainParsed = PlaceNotation.parse(PlaceNotation.implode(notationExploded), this.stage);
+					plainPreview = {
+						notation: {
+							text: PlaceNotation.implode(plainExploded),
+							exploded: plainExploded,
+							parsed: plainParsed.slice(start, plainEnd)
+						},
+						startRow: PlaceNotation.apply(plainParsed.slice(0, start), rounds)
+					};
+				}
+
 				// Insert the call's notation
 				Array.prototype.splice.apply(notationExploded, [call.from + call.every - 1, call.cover].concat(callNotationExploded));
 
 				// Calculate a good amount of padding to display on either side of the call's notation
-				var padding = Math.max(2, Math.floor((this.notation.exploded.length - 7) / 4)),
-					start = Math.max(0, (call.from + call.every - 1) - padding),
-					end = Math.min(notationExploded.length, (call.from + call.every + callNotationExploded.length - 1) + padding);
+				var end = Math.min(notationExploded.length, (call.from + call.every + callNotationExploded.length - 1) + padding);
 
 				// Parse notation
 				var notationParsed = PlaceNotation.parse(PlaceNotation.implode(notationExploded), this.stage);
@@ -193,7 +219,7 @@ var GridOptionsBuilder = function (options) {
 				});
 
 				// Create an options object for the call
-				sharedCallsGridOptions.push({
+				var callGridOptions = {
 					id: `${callTitle.replace(' ', '_').replace(/[^A-Za-z0-9_]/, '').toLowerCase()}_${options.id}`,
 					notation: call.notation,
 					stage: this.stage,
@@ -223,13 +249,21 @@ var GridOptionsBuilder = function (options) {
 						font: `${fontSize * 0.8333}px sans-serif`,
 						show: true
 					}
-				});
+				};
+				sharedCallsGridOptions.push(callGridOptions);
+				if (plainPreview) {
+					sharedPlainGridOptions = Object.assign(structuredClone(callGridOptions), plainPreview, {
+						id: `plain_${options.id}`,
+						title: { text: 'Plain:' },
+						affected: []
+					});
+				}
 			}
 		}
 	}
 
 	// Create an options object for each line style on-demand
-	this.gridOptions = { plainCourse: {}, calls: {} };
+	this.gridOptions = { plainCourse: {}, plain: {}, calls: {} };
 	var that = this;
 
 	// 'Numbers'
@@ -449,30 +483,33 @@ var GridOptionsBuilder = function (options) {
 		}
 		return thisgridOptionsplainCoursegrid;
 	};
+	var buildPreviewGrid = function (sharedOptions) {
+		var grid = structuredClone(sharedOptions),
+			isHuntBell, i, j;
+		grid.id += '_grid';
+		grid.numbers = false;
+		for (i = 0, j = 0; i < that.stage; ++i) {
+			isHuntBell = that.huntBells.indexOf(i) !== -1;
+			grid.lines.bells.push({
+				width: isHuntBell ? huntBellWidth : workingBellWidth,
+				stroke: isHuntBell ? huntBellColor : workingBellColor[j++] || workingBellColor[j = 0, j++]
+			});
+		}
+		return grid;
+	};
 	var thisgridOptionscallsgrid;
 	this.gridOptions.calls.grid = function () {
-		if (typeof thisgridOptionscallsgrid === 'object') {
-			return thisgridOptionscallsgrid;
+		if (typeof thisgridOptionscallsgrid !== 'object') {
+			thisgridOptionscallsgrid = sharedCallsGridOptions.map(buildPreviewGrid);
 		}
-		// Create initial object
-		thisgridOptionscallsgrid = structuredClone(sharedCallsGridOptions);
-		// Set the colors and stroke widths of the lines in the calls
-		sharedCallsGridOptions.forEach(function (call, callIndex) {
-			var isHuntBell, isAffected, i, j;
-			// Set IDs and other options
-			thisgridOptionscallsgrid[callIndex].id += '_grid';
-			thisgridOptionscallsgrid[callIndex].numbers = false;
-			// Set line colors
-			for (i = 0, j = 0; i < that.stage; ++i) {
-				isHuntBell = that.huntBells.indexOf(i) !== -1;
-				isAffected = call.affected.indexOf(i) !== -1;
-				thisgridOptionscallsgrid[callIndex].lines.bells.push({
-					width: isHuntBell ? huntBellWidth : workingBellWidth,
-					stroke: isHuntBell ? huntBellColor : workingBellColor[j++] || workingBellColor[j = 0, j++]
-				});
-			}
-		});
 		return thisgridOptionscallsgrid;
+	};
+	var thisgridOptionsplaingrid;
+	this.gridOptions.plain.grid = function () {
+		if (typeof thisgridOptionsplaingrid !== 'object') {
+			thisgridOptionsplaingrid = sharedPlainGridOptions ? buildPreviewGrid(sharedPlainGridOptions) : null;
+		}
+		return thisgridOptionsplaingrid;
 	};
 
 	return this;

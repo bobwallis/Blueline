@@ -145,6 +145,10 @@ var redrawGrid = function (scale, nearCalls) {
 
 	var gridCallsEl = document.createElement('div');
 	gridCallsEl.className = 'method-calls';
+	var plainOptions = method.gridOptions.plain.grid();
+	if (plainOptions) {
+		gridCallsEl.appendChild(new MethodGrid(plainOptions).draw());
+	}
 	method.gridOptions.calls.grid().forEach(function (callOptions) {
 		gridCallsEl.appendChild(new MethodGrid(callOptions).draw());
 	});
@@ -201,6 +205,7 @@ var redrawMethodView = function () {
 		if (newFollow !== lastFollow || newNearCalls !== lastNearCalls) {
 			options.workingBell = newFollow;
 			var methodOptions = structuredClone(options);
+			methodOptions.allCalls = options.calls;
 			var unwantedSuffix = newNearCalls ? ' (Far)' : ' (Near)';
 			Object.keys(methodOptions.calls || {}).forEach(function (title) {
 				if (title.endsWith(unwantedSuffix)) {
