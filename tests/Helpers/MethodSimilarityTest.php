@@ -14,16 +14,11 @@ class MethodSimilarityTest extends TestCase
         $this->assertSame(0.0, MethodSimilarity::calculate($rows, $rows, 6));
     }
 
-    public function testCalculateAcceptsNotationStringsAndReturnsFiniteDistance(): void
+    public function testCalculateAcceptsNotationStrings(): void
     {
-        $distance = MethodSimilarity::calculate(
-            'x16x16x16,12',
-            'x16x14x12,12',
-            6
-        );
-
-        $this->assertIsNumeric($distance);
-        $this->assertGreaterThanOrEqual(0.0, $distance);
+        // Both start with 214365; the second rows are 241635 and 214365.
+        // Two pairs of bells move one place, giving a distance of 4/6.
+        $this->assertSame(0.67, MethodSimilarity::calculate('x16', 'x123456', 6));
     }
 
     public function testCalculateHandlesEmptyInputs(): void

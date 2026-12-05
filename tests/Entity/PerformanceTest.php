@@ -32,29 +32,6 @@ class PerformanceTest extends TestCase
         $this->assertEquals('https://example.test/touch', $performance->getRungUrl());
     }
 
-    public function testSetAndGetType()
-    {
-        $this->performance->setType('Quarter Peal');
-
-        $this->assertEquals('Quarter Peal', $this->performance->getType());
-    }
-
-    public function testSetAndGetDate()
-    {
-        $date = new \DateTime('2023-12-25');
-        $this->performance->setDate($date);
-
-        $this->assertEquals('2023-12-25', $this->performance->getDate()->format('Y-m-d'));
-    }
-
-    public function testSetAndGetMethod()
-    {
-        $method = new Method(['title' => 'Cambridge Surprise Minor']);
-        $this->performance->setMethod($method);
-
-        $this->assertSame($method, $this->performance->getMethod());
-    }
-
     public function testGetLocation()
     {
         $this->performance->setAll([

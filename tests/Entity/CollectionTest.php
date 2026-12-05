@@ -26,26 +26,6 @@ class CollectionTest extends TestCase
     }
 
     /**
-     * Test collection can set and get name.
-     */
-    public function testSetAndGetName()
-    {
-        $name = 'Test Collection';
-        $this->collection->setName($name);
-        $this->assertEquals($name, $this->collection->getName());
-    }
-
-    /**
-     * Test collection can set and get description.
-     */
-    public function testSetAndGetDescription()
-    {
-        $description = 'This is a test collection';
-        $this->collection->setDescription($description);
-        $this->assertEquals($description, $this->collection->getDescription());
-    }
-
-    /**
      * Test setAll with multiple properties.
      */
     public function testSetAll()

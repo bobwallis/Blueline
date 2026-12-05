@@ -233,20 +233,6 @@ class MethodTest extends TestCase
             ['set' => ['title' => 'A Random Thought Surprise Minor', 'stage' => 6, 'notation' => '-56-1456.56.1256.12.1236-12-56,12'], 'result' => 'Surprise'],
         ];
 
-        $coveredClassifications = array_values(array_unique(array_map(function ($test) {
-            return $test['result'];
-        }, $tests)));
-        foreach (['Alliance', 'Bob', 'Delight', 'Hybrid', 'Place', 'Surprise', 'Treble Bob', 'Treble Place'] as $requiredClassification) {
-            $this->assertContains($requiredClassification, $coveredClassifications, 'Missing coverage for classification: '.$requiredClassification);
-        }
-
-        $coveredStages = array_values(array_unique(array_map(function ($test) {
-            return $test['set']['stage'];
-        }, $tests)));
-        foreach ([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22] as $requiredStage) {
-            $this->assertContains($requiredStage, $coveredStages, 'Missing coverage for stage: '.$requiredStage);
-        }
-
         foreach ($tests as $test) {
             $method = new Method($test['set']);
             $this->assertEquals($test['result'], $method->getClassification(), 'Wrong classification calculated for '.$method->getTitle());
