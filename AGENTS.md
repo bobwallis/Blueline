@@ -13,10 +13,10 @@
 - For targeted tests, call PHPUnit directly, e.g. `./bin/phpunit tests/Controller` or `./bin/phpunit --filter testActionName tests/Controller/ExampleTest.php`.
 - For PHP changes in `src/` or `tests/`, run `symfony composer lint:php-style`; use `symfony composer fix:php-style` to apply style fixes.
 - Use `symfony composer <command>` for Composer operations and `symfony console <command>` for Symfony commands, including production commands. Raw `php` is appropriate for PHP tools such as PHPUnit and PHP-CS-Fixer.
-- Include very slow command tests only when needed: `BLUELINE_RUN_SLOW_COMMAND_TESTS=1 ./bin/test`.
+- Include the slow full method-import test only when needed: `BLUELINE_RUN_METHOD_IMPORT_TEST=1 ./bin/test`.
 - For frontend changes, run `npm run lint` (or the relevant `lint:js`, `lint:css` or `lint:svg` script). `npm run lint` also includes the documentation checks.
 - Use `npm run lint:js:fix` only to auto-fix JavaScript; always follow with `npm run lint:js`.
-- For JavaScript behavior changes, run `npm run test:js`.
+- For JavaScript behaviour changes, run `npm run test:js`. For touch-generation algorithm or worker changes, also run `BLUELINE_RUN_DEEP_TOUCH_TESTS=1 npm run test:js`.
 - In normal development, edit `assets/` and refresh the browser; build production assets with `./bin/buildFrontendAssets`.
 - Refresh method data with `./bin/fetchAndImportData`; use `./bin/update` for the combined maintenance workflow.
 

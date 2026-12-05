@@ -5,6 +5,7 @@ import { compileMethod } from '../../../assets/js/touch_generator/Compile.js';
 import { canonicalTouch, compileShortcuts, initialSearchTasks, matchesMusic, searchSlice, tenorsHomeNecklace, touchMusic } from '../../../assets/js/touch_generator/MusicRuntime.js';
 import { bristol, cambridge, cambridgeMajor, grandsireDoubles, plainBobDoubles, plainBobMinor, stedman } from './fixtures.mjs';
 import { bruteForce, prove } from './oracle.mjs';
+import { deepTest } from './test-mode.mjs';
 
 // Independent string-based check of a touch read from rows (rows[i] is row i+1).
 function oracleMusic (stage, rows, { noBackstroke65s = false, namedRows = [] }) {
@@ -75,17 +76,18 @@ test('compiled music data packs 65s at back on even stages only', () => {
 	assert.throws(() => searchSlice(compileMethod(bristol), initialSearchTasks(compileMethod(bristol))[0], { tenorBehind: true }), /odd stages/);
 });
 
-test('canonicalTouch shows a rotation passing the music filters, or rejects the touch', () => {
+deepTest('canonicalTouch shows a rotation passing the music filters, or rejects the touch', () => {
 	let rejected = 0, rotated = 0;
 	const even = [{ noBackstroke65s: true }, { namedRows: ['Queens'] }, { noBackstroke65s: true, namedRows: ['Rounds', 'Tittums'] }];
 	const odd = [{ namedRows: ['Weasels'] }, { tenorBehind: true, namedRows: ['Queens'] }, { tenorBehind: true, namedRows: ['Back Rounds', 'Tittums'] }];
 	for (const [fixture, cap, filterSets] of [[plainBobMinor, 120, even], [cambridge, 240, even], [plainBobDoubles, 120, odd], [grandsireDoubles, 80, odd]]) {
 		const method = { ...compileMethod(fixture), maxChanges: cap };
+		const baseline = bruteForce(method, 0), unrestricted = new Map();
 		for (const filters of filterSets) {
 			const named = name => [name, (filters.tenorBehind ? method.namedRowsBehind : method.namedRows).find(entry => entry.name === name).row.map(PlaceNotation.bellToChar).join('')];
 			const oracle = { noBackstroke65s: filters.noBackstroke65s, namedRows: (filters.namedRows || []).map(named) };
 			const check = rows => filters.tenorBehind ? oracleMusic(method.stage + 1, rows.map(row => [...row, method.stage]), oracle) : oracleMusic(method.stage, rows, oracle);
-			for (const touch of bruteForce(method, 0)) {
+			for (const touch of baseline) {
 				const rows = prove(method, touch);
 				// Only whole-lead touches can be rotated.
 				const passes = Array.from({ length: touch.length % method.length ? 1 : touch.length / method.length }, (_, lead) => check(rotate(rows, lead * method.length))).some(Boolean);
@@ -95,10 +97,12 @@ test('canonicalTouch shows a rotation passing the music filters, or rejects the 
 					rejected++;
 					continue;
 				}
-				if (result.word.join() !== canonicalTouch(method, touch).word.join()) rotated++;
+				if (!unrestricted.has(touch)) unrestricted.set(touch, canonicalTouch(method, touch));
+				const original = unrestricted.get(touch);
+				if (result.word.join() !== original.word.join()) rotated++;
 				assert.ok(check(prove(method, result)));
 				assert.ok(matchesMusic(result.music, filters));
-				assert.equal(result.key, canonicalTouch(method, touch).key);
+				assert.equal(result.key, original.key);
 			}
 		}
 	}
@@ -106,7 +110,7 @@ test('canonicalTouch shows a rotation passing the music filters, or rejects the 
 	assert.ok(rotated > 0, 'some touches need a different display rotation to pass');
 });
 
-test('music filters and 65s pruning find every eligible rotation, multipart and resumed search', () => {
+deepTest('music filters and 65s pruning find every eligible rotation, multipart and resumed search', () => {
 	let snapshots = 0, eligibleCount = 0;
 	for (const [fixture, cap] of [[plainBobMinor, 144], [cambridge, 240], [bristol, 224], [grandsireDoubles, 80]]) {
 		const method = { ...compileMethod(fixture), maxChanges: cap };
@@ -137,7 +141,7 @@ test('music filters and 65s pruning find every eligible rotation, multipart and 
 	assert.ok(eligibleCount > 0);
 });
 
-test('tenorsHomeNecklace prunes only for smaller rotations starting with both tenors home', () => {
+deepTest('tenorsHomeNecklace prunes only for smaller rotations starting with both tenors home', () => {
 	const leadsKept = (word, homes) => {
 		const borders = new Uint16Array(word.length + 2);
 		let leads = 0;
@@ -159,7 +163,7 @@ test('tenorsHomeNecklace prunes only for smaller rotations starting with both te
 // Only rotations starting with both tenors home remain comparable, so the
 // necklace is weaker. Methods that rarely ring backstroke 65s (Bristol keeps
 // the tenors together) can explore slightly more; most explore far fewer.
-test('Cambridge Major at 12 leads explores fewer nodes without backstroke 65s', t => {
+deepTest('Cambridge Major at 12 leads explores fewer nodes without backstroke 65s', t => {
 	const method = { ...compileMethod(cambridgeMajor), maxChanges: 12 * 32 };
 	method.shortcuts = compileShortcuts(method);
 	const nodes = [false, true].map(noBackstroke65s => initialSearchTasks(method).reduce((total, task) => total + searchSlice(method, task, {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { deepTest as test } from './test-mode.mjs';
 import { Worker } from 'node:worker_threads';
 import { setTimeout as wait } from 'node:timers/promises';
 import TouchSearchPool from '../../../assets/js/ui/MethodView/TouchSearchPool.js';
@@ -28,15 +28,15 @@ async function until (predicate) {
 	}
 }
 
-test('course horizons merge at the ceiling and only full depth includes early finishes', () => {
+test('course horizons respect the ceiling and only full depth includes early finishes', () => {
 	for (const [maxChanges, expected] of [
-		[1260, [[224, 50], [448, 20], [896, 10], [1260, 20]]],
-		[448, [[224, 50], [448, 50]]],
-		[128, [[128, 100]]],
+		[1260, [224, 448, 896, 1260]],
+		[448, [224, 448]],
+		[128, [128]],
 	]) {
 		const pool = new TouchSearchPool({ ...compileMethod(bristol), maxChanges }, urls, () => {});
 		try {
-			assert.deepEqual([...pool.horizons].map(([limit, horizon]) => [limit, horizon.weight]), expected);
+			assert.deepEqual([...pool.horizons.keys()], expected);
 			for (const task of [...pool.lanes.values()].flat()) {
 				assert.ok(task.maxPartChanges <= maxChanges);
 				if (task.mode === 'partial') assert.equal(task.maxPartChanges, maxChanges);
@@ -44,7 +44,7 @@ test('course horizons merge at the ceiling and only full depth includes early fi
 			pool.setAllowSingles(true);
 			for (const horizon of pool.horizons.keys()) assert.ok([...pool.lanes.values()].flat().some(task => task.maxPartChanges === horizon && task.requireSingle));
 			pool.updateOptions({ lengthRanges: [[1, 448]] });
-			assert.deepEqual([...pool.horizons].map(([limit, horizon]) => [limit, horizon.weight]), [[224, 50], [448, 50]]);
+			assert.deepEqual([...pool.horizons.keys()], [224, 448]);
 			assert.ok([...pool.horizons.values()].every(horizon => horizon.spentMs === 0));
 			assert.ok([...pool.lanes.values()].flat().every(task => task.maxPartChanges <= 448));
 		} finally { pool.dispose(); }
@@ -53,7 +53,6 @@ test('course horizons merge at the ceiling and only full depth includes early fi
 	delete method.lengthOfCourse;
 	const pool = new TouchSearchPool(method, urls, () => {});
 	assert.deepEqual([...pool.horizons.keys()], [method.maxChanges]);
-	assert.equal(pool.horizons.get(method.maxChanges).weight, 100);
 	pool.dispose();
 });
 
@@ -209,6 +208,10 @@ test('later musical discoveries replace displayed baseline results without stopp
 		assert.deepEqual(pool.matchingResults().map(touch => touch.key), ['better']);
 		assert.equal(pool.results.size, 2);
 		pool.updateOptions({ maximumResults: 2 });
+		assert.equal(pool.state, 'running');
+		assert.equal(pool.workers[0], entry);
+		assert.ok(entry.busy);
+		assert.equal(pool.results.size, 2);
 		assert.deepEqual(pool.matchingResults().map(touch => touch.key), ['better', 'first']);
 	} finally { pool.dispose(); }
 });
@@ -347,19 +350,23 @@ test('real workers refresh cached baselines and alternative sets under music min
 
 test('active wall-clock budget stops dispatch, and worker errors are explicit', () => {
 	let clock = 0;
+	const messages = [];
 	const pool = new TouchSearchPool(compileMethod(bristol), urls, () => {}, {
-		budgetMs: 15000,
-		workerFactory: () => ({ postMessage () {}, terminate () {} }),
+		budgetMs: 1000,
+		workerFactory: () => ({ postMessage (message) { messages.push(message); }, terminate () {} }),
 		now: () => clock,
 	});
 	pool.start();
-	clock = 15001;
+	clock = 900;
+	pool.receive(pool.workers[0], { type: 'ready' });
+	assert.equal(messages.find(message => message.type === 'task').limits.budgetMs, 100);
+	clock = 1001;
 	pool.schedule();
 	assert.equal(pool.state, 'budget');
 	assert.equal(pool.allowSingles, false, 'budget expiry is not search exhaustion');
 	assert.equal(pool.remainingMs, 0);
 	pool.start();
-	assert.equal(pool.remainingMs, 15000);
+	assert.equal(pool.remainingMs, 1000);
 	pool.fail('example failure');
 	assert.equal(pool.state, 'error');
 	assert.equal(pool.error, 'example failure');
@@ -434,41 +441,6 @@ test('prefix lanes within a horizon share time and singles stay disabled until e
 		// A first-pass worker may finish after the transition; retain both kinds of returned task.
 		pool.receive(entry, { type: 'slice', nodes: 10, explored: 10, results: [], frontier: [bob] });
 		assert.ok([...pool.lanes.values()].flat().some(task => task.requireSingle));
-	} finally { pool.dispose(); }
-});
-
-test('slice allowances follow displayed counts and remaining time without a result cutoff', () => {
-	let clock = 0;
-	const messages = [];
-	const pool = new TouchSearchPool(compileMethod(bristol), urls, () => {}, {
-		concurrency: 1, maximumResults: 250,
-		now: () => clock,
-		workerFactory: () => ({ postMessage (message) { messages.push(message); }, terminate () {} }),
-	});
-	try {
-		pool.start();
-		const entry = pool.workers[0];
-		entry.ready = true;
-		entry.budgetNodes = 1000;
-		for (const [count, expected] of [[19, 500], [100, 500], [199, 500], [200, 1000], [249, 1000]]) {
-			pool.results.clear();
-			for (let i = 0; i < count; i++) pool.results.set(String(i), { key: String(i), length: 64, word: Uint8Array.of(1) });
-			pool.tasks = [];
-			pool.lanes.clear();
-			pool.enqueue([{ phase: 0, mode: 'whole', prefix: Uint8Array.of(0, 1) }]);
-			entry.busy = false;
-			pool.schedule();
-			const sent = messages.at(-1);
-			assert.equal(sent.limits.budgetMs, expected);
-			assert.equal(sent.limits.budgetNodes, 1000 * expected / 500);
-			assert.equal(sent.limits.maximumResults, 24);
-			assert.equal(sent.limits.snapshots, true);
-		}
-		clock = 19900;
-		entry.busy = false;
-		pool.enqueue([{ phase: 0, prefix: Uint8Array.of(0, 1) }]);
-		pool.schedule();
-		assert.equal(messages.at(-1).limits.budgetMs, 100, 'do not exceed the remaining active-time allowance');
 	} finally { pool.dispose(); }
 });
 
@@ -792,26 +764,6 @@ test('length ranges are merged, and only newly eligible lengths or a new maximum
 		current = pool.workers[0];
 		pool.updateOptions({ lengthRanges: [[1, 480], [700, 720], [1250, 1300]] });
 		assert.notEqual(pool.workers[0], current, 'a new range in a gap restarts');
-	} finally { pool.dispose(); }
-});
-
-test('raising the display limit keeps exploration running without terminating or reseeding workers', () => {
-	const pool = new TouchSearchPool(compileMethod(bristol), urls, () => {}, {
-		concurrency: 1, maximumResults: 1,
-		workerFactory: () => ({ postMessage () {}, terminate () {} }),
-	});
-	try {
-		pool.start();
-		const entry = pool.workers[0];
-		pool.receive(entry, { type: 'ready' });
-		const task = { ...entry.task, prefix: Uint8Array.of(0, 1) };
-		pool.receive(entry, { type: 'slice', nodes: 1, explored: 1, results: [{ key: 'one', length: 64, partLength: 32, word: Uint8Array.of(1) }], frontier: [task] });
-		assert.equal(pool.state, 'running');
-		pool.updateOptions({ maximumResults: 2 });
-		assert.equal(pool.state, 'running');
-		assert.equal(pool.workers[0], entry);
-		assert.ok(entry.busy);
-		assert.equal(pool.results.size, 1);
 	} finally { pool.dispose(); }
 });
 

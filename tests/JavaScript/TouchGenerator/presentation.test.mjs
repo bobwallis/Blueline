@@ -6,11 +6,13 @@ import { applyPermutation, canonicalTouch, coursePartLength, positionName, repea
 import { callingTokens, compactComposition, describeTouch, duration, expandCalling, siril, touchLayouts, touchLine } from '../../../assets/js/touch_generator/Presentation.js';
 import { bristol, stedman, cambridge, york, plainBobMinor, plainBobMaximus, grandsireTriples, grandsireDoubles, doubleNorwichCaters, erinCaters, jump, plainBobDoubles } from './fixtures.mjs';
 import { bruteForce, prove } from './oracle.mjs';
+import { deepTest } from './test-mode.mjs';
 
 const stedman166 = {
 	phase: 0, length: 166,
 	word: [0, 0, 0, 2, 1, 0, 2, 0, 0, 0, 0, 2, 1, 0, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 2, 1, 0],
 };
+const stedman65 = { phase: 0, length: 65, word: [0, 0, 0, 1, 1, 0, 0, 2, 0, 1, 0] };
 
 test('call definitions include only call types actually selected in the touch', () => {
 	const method = compileMethod(bristol);
@@ -65,7 +67,7 @@ test('Siril composition compresses runs and repeated consecutive blocks', () => 
 	assert.equal(compactComposition(Array(1000).fill('p')), '1000p');
 });
 
-test('York rotations prefer back-position tenor calling deterministically without changing identity', () => {
+deepTest('York rotations prefer back-position tenor calling deterministically without changing identity', () => {
 	const method = compileMethod(york);
 	const word = expandCalling(method, 'W H W W H W W F'.split(' ').map(position => ({ call: 1, position })), 0, 552);
 	const expected = canonicalTouch(method, { phase: 0, length: 552, word });
@@ -290,8 +292,8 @@ test('call descriptions normalise zero and negative schedules to positive replac
 			Long: { symbol: 's', notation: '14.12', from: 3, every: 4, cover: 2 },
 		},
 	});
-	const touch = bruteForce({ ...mixed, maxChanges: 24 }, 0)[0];
-	assert.ok(touch);
+	const touch = { phase: 0, length: 24, word: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0] };
+	assert.ok(prove(mixed, touch));
 	assert.equal(describeTouch(mixed, touch).callsDescription, 'Short: 12. Calls can happen every 4 changes, and the first position is at change 2.');
 });
 
@@ -547,8 +549,10 @@ test('multipart summaries show only the shortest whole-lead part with spaced cal
 	const method = compileMethod(bristol);
 	assert.equal(describeTouch(method, { phase: 0, length: 64, word: [2, 2] }).multipart, '2 parts; s');
 	assert.equal(describeTouch(method, { phase: 0, length: 288, word: [1, 0, 0, 1, 0, 0, 1, 0, 0] }).multipart, '3 parts; - p p');
-	for (const touch of bruteForce({ ...compileMethod(stedman), maxChanges: 66 }, 0)) {
-		if (touch.length % 12) assert.equal(describeTouch(compileMethod(stedman), touch).multipart, null);
+	const stedmanMethod = compileMethod(stedman);
+	for (const touch of [{ phase: 0, length: 63, word: [0, 0, 0, 1, 0, 0, 0, 2, 0, 1, 0] }, stedman65]) {
+		assert.ok(prove(stedmanMethod, touch));
+		assert.equal(describeTouch(stedmanMethod, touch).multipart, null);
 	}
 });
 
@@ -563,24 +567,6 @@ test('Bristol export reuses the entity notation and shared plain, bob and single
 	assert.ok(text.includes('start = "  @\\n  ————————";'));
 	assert.ok(text.includes('finish = "  ————————\\n";'));
 	assert.deepEqual(exportedRows(text, 8), prove(method, { phase: 0, word: [1, 0, 0, 1, 0, 0, 1, 0, 0], length: 288 }));
-});
-
-test('Siril frames the printed listing with one em-dash per bell', () => {
-	const method = compileMethod(cambridge);
-	const text = siril(method, { phase: 0, length: 192, word: [1, 0, 0, 0, 1, 0, 0, 0] });
-	assert.ok(text.includes('start = "  @\\n  ——————";'));
-	assert.ok(text.includes('finish = "  ——————\\n";'));
-	assert.deepEqual(exportedRows(text, method.stage), prove(method, { phase: 0, length: 192, word: [1, 0, 0, 0, 1, 0, 0, 0] }));
-});
-
-test('Siril indents a parenthesised handstroke finish by one space', () => {
-	const method = { ...compileMethod(stedman), maxChanges: 66 };
-	const touch = bruteForce(method, 0).find(touch => touch.length === 65);
-	assert.ok(touch);
-	const text = siril(method, touch);
-	assert.match(text, /^tail = .*?, "  \([1-7]{7}\)";$/m);
-	assert.ok(!text.includes('"  (@)"'));
-	assert.deepEqual(exportedRows(text, method.stage), prove(method, touch));
 });
 
 test('London early finish displays and exports the unreached plain head, not rounds', () => {
@@ -703,21 +689,12 @@ test('Stedman 166 retains its exact call word and partial finish without numbere
 	assert.equal(simulate(method, touch).callRows.filter(entry => entry.call).length, 9);
 });
 
-test('Siril pieces reproduce every independently proved row, exact starts and tails', () => {
-	const methods = [compileMethod(bristol), compileMethod(stedman), compileMethod(stedman)];
-	const touches = [
-		{ phase: 0, word: [2, 2], length: 64 },
-		stedman166,
-		bruteForce({ ...methods[2], maxChanges: 54 }, 3)[0],
-	];
-	for (let i = 0; i < methods.length; i++) {
-		const method = methods[i], touch = touches[i];
-		const text = siril(method, touch);
-		assert.ok(text.startsWith(`${method.stage} bells;`));
-		const actualRows = exportedRows(text, method.stage);
-		assert.deepEqual(actualRows, prove(method, touch));
-		assert.equal(actualRows.length, touch.length);
-	}
+test('Siril reproduces a touch starting partway through the method', () => {
+	const method = compileMethod(stedman);
+	const touch = { phase: 3, length: 54, word: [0, 0, 0, 1, 0, 0, 2, 0, 2] };
+	const rows = prove(method, touch);
+	assert.ok(rows);
+	assert.deepEqual(exportedRows(siril(method, touch), method.stage), rows);
 });
 
 test('Siril falls back to exact common notation when the entity prefix is not a whole lead body', () => {

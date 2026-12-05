@@ -6,8 +6,9 @@
   "homepage": "https://rsw.me.uk/blueline/",
   "type": "module",
   "scripts": {
-    "test:js": "npm-run-all --serial test:js:*",
-    "test:js:touch-generation": "node --test tests/JavaScript/TouchGenerator/*.test.mjs",
+    "test:js": "npm-run-all --serial test:js:touch-default test:js:image-server",
+    "test:js:touch-default": "node --test tests/JavaScript/TouchGenerator/*.test.mjs",
+    "test:js:touch-generation": "BLUELINE_RUN_DEEP_TOUCH_TESTS=1 node --test tests/JavaScript/TouchGenerator/*.test.mjs",
     "test:js:image-server": "node --test tests/JavaScript/ImageServer.test.mjs",
     "lint": "npm-run-all --serial lint:*",
     "lint:docs": "markdownlint-cli2",

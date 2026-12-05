@@ -120,11 +120,11 @@ class ZCalculateMethodSimilaritiesInteractiveTest extends CommandTestCase
                     SELECT 1 FROM methods_similar
                      WHERE method1_title = m.title AND method2_title != m.title
                   )
-                  ORDER BY m.title ASC LIMIT 26'
+                  ORDER BY m.title ASC LIMIT 151'
             )->fetchAllAssociative(),
             'title'
         );
-        $this->assertCount(26, $titles, 'Expected at least 26 methods with only a self-pair entry in the test database for interactive-branch test');
+        $this->assertCount(151, $titles, 'Expected at least 151 methods with only a self-pair entry in the test database for interactive-branch test');
 
         foreach ($titles as $title) {
             $this->dbExec('DELETE FROM methods_similar WHERE method1_title = ? AND method2_title = ?', [$title, $title]);
@@ -136,7 +136,7 @@ class ZCalculateMethodSimilaritiesInteractiveTest extends CommandTestCase
                LEFT JOIN methods_similar ms ON (m.title = ms.method1_title AND m.title = ms.method2_title)
               WHERE ms.method1_title IS NULL'
         );
-        $this->assertGreaterThanOrEqual(25, $missingBefore);
+        $this->assertGreaterThanOrEqual(151, $missingBefore);
 
         [$exitCode, $output] = $this->executeCommand('blueline:calculateMethodSimilarities', [], ['n']);
 

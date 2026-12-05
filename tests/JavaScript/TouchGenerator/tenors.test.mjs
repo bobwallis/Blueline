@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { deepTest as test } from './test-mode.mjs';
 import PlaceNotation from '../../../assets/js/helpers/PlaceNotation.js';
 import { compileMethod } from '../../../assets/js/touch_generator/Compile.js';
 import { canonicalTouch, compileShortcuts, initialSearchTasks, matchesCallingPositions, matchesTenorsTogether, searchSlice } from '../../../assets/js/touch_generator/MusicRuntime.js';

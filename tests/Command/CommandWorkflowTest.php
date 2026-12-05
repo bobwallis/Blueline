@@ -12,10 +12,10 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[RunTestsInSeparateProcesses]
 class CommandWorkflowTest extends CommandTestCase
 {
-    public function testImportMethodsRefreshesCoreDataInvariantsWhenSlowTestsEnabled(): void
+    public function testImportMethodsRefreshesCoreDataInvariantsWhenEnabled(): void
     {
-        if ('1' !== getenv('BLUELINE_RUN_SLOW_COMMAND_TESTS')) {
-            $this->markTestSkipped('Set BLUELINE_RUN_SLOW_COMMAND_TESTS=1 to run importMethods integration coverage.');
+        if ('1' !== getenv('BLUELINE_RUN_METHOD_IMPORT_TEST')) {
+            $this->markTestSkipped('Set BLUELINE_RUN_METHOD_IMPORT_TEST=1 to run importMethods integration coverage.');
         }
 
         [$importMethodsExitCode, $importMethodsOutput] = $this->executeCommandStreamed('blueline:importMethods', [], 262144);

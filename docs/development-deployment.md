@@ -93,7 +93,7 @@ Tests reject production checkouts (marked by `var/production-deployment`) and kn
 
 ## Testing and linting
 
-Use the full test pipeline only for complete validation:
+Use the full test pipeline for standard validation:
 
 ```sh
 ./bin/test
@@ -129,14 +129,20 @@ npm run lint:svg
 npm run test:js
 ```
 
-Run suites separately with `npm run test:js:touch-generation` or `npm run test:js:image-server`; `npm run test:js` runs both.
+`npm run test:js` runs tests covering the frontend and backend image generator. Complex parts of the touch-generation code are skipped unless enabled:
+
+```sh
+BLUELINE_RUN_DEEP_TOUCH_TESTS=1 npm run test:js
+```
+
+Run this deeper suite when changing touch-generation algorithms or workers. `npm run test:js:touch-generation` runs all touch-generation tests, including the deeper tests, and `npm run test:js:image-server` runs the image-server tests separately. The same opt-in flag also enables the deeper tests when running `./bin/test`.
 
 `npm run lint` includes the Markdown and internal-link checks. For JavaScript auto-fixing, run `npm run lint:js:fix`, then rerun `npm run lint:js`.
 
-Very slow command tests, primarily method import tests, are excluded unless explicitly enabled:
+The full method-import integration test is slow and writes to the shared test/development database. It is excluded unless explicitly enabled:
 
 ```sh
-BLUELINE_RUN_SLOW_COMMAND_TESTS=1 ./bin/test
+BLUELINE_RUN_METHOD_IMPORT_TEST=1 ./bin/test
 ```
 
 ## Updating dependencies

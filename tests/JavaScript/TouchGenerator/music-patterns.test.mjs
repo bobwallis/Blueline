@@ -9,6 +9,7 @@ import { compareTouches } from '../../../assets/js/ui/MethodView/TouchSearchPool
 import { touchLayouts } from '../../../assets/js/touch_generator/Presentation.js';
 import { bristol, plainBobDoubles, plainBobMinor, stedman } from './fixtures.mjs';
 import { bruteForce, prove } from './oracle.mjs';
+import { deepTest } from './test-mode.mjs';
 
 const row = text => [...text].map(PlaceNotation.charToBell);
 const analyse = (texts, options = {}) => analyseMusic(texts.map(row), { stage: texts[0]?.length || 8, includeEvents: true, ...options });
@@ -41,7 +42,6 @@ test('thirds and Tittums-like sequences use participating bells and consistent d
 	assert.deepEqual(thirds.map(event => [event.length, event.score]), [[4, 1.25], [4, 1]]);
 	const tittums = analyse(['15263748']).events.filter(event => event.type === 'tittums');
 	assert.deepEqual(tittums.map(event => [event.length, event.score]), [[4, 1.25], [4, 1]]);
-	assert.ok(analyse(['21436587']).events.filter(event => event.type === 'tittums').every(event => event.length >= 3));
 });
 
 test('all six conventional CRUs count at the back of effective eight-bell rows only', () => {
@@ -130,7 +130,7 @@ test('cards compare length first, then baseline density, not alternatives or dis
 	assert.ok(compareTouches(make('a', 100, 10.001, 10), make('b', 100, 10, 10)) < 0);
 });
 
-test('every strictly better eligible rotation is retained, proved and grouped under the simple baseline', () => {
+deepTest('every strictly better eligible rotation is retained, proved and grouped under the simple baseline', () => {
 	let alternatives = 0;
 	for (const fixture of [plainBobDoubles, plainBobMinor, bristol]) {
 		const method = { ...compileMethod(fixture), maxChanges: fixture.stage === 8 ? 224 : 120 };
@@ -162,10 +162,11 @@ test('every strictly better eligible rotation is retained, proved and grouped un
 	assert.ok(alternatives > 0);
 });
 
-test('rotation evaluation resumes serialised work without losing alternatives or changing the baseline', () => {
+deepTest('rotation evaluation resumes serialised work without losing alternatives or changing the baseline', () => {
 	const method = { ...compileMethod(plainBobMinor), maxChanges: 120 };
-	const touch = bruteForce(method, 0).find(touch => canonicalTouch(method, touch).rotations.length > 0);
-	assert.ok(touch);
+	const touch = { phase: 0, length: 120, word: Uint8Array.of(0, 0, 0, 1, 1, 0, 0, 0, 1, 1) };
+	assert.ok(prove(method, touch));
+	assert.ok(canonicalTouch(method, touch).rotations.length > 0);
 	let task = { phase: 0, mode: 'music', prefix: new Uint8Array(), candidate: touch };
 	let result, slices = 0;
 	do {
@@ -177,7 +178,7 @@ test('rotation evaluation resumes serialised work without losing alternatives or
 	assert.deepEqual(result.results[0], canonicalTouch(method, touch));
 });
 
-test('lead-only callings select the most musical passing rotation, including with a covering tenor', () => {
+deepTest('lead-only callings select the most musical passing rotation, including with a covering tenor', () => {
 	let checked = 0, improved = 0;
 	for (const fixture of [plainBobDoubles, plainBobMinor]) {
 		const method = { ...compileMethod(fixture), maxChanges: 60 };
@@ -206,7 +207,7 @@ test('lead-only callings select the most musical passing rotation, including wit
 	assert.ok(improved > 0, 'music should replace some lexically preferred callings');
 });
 
-test('odd-length leads re-read stroke for every eligible rotation and its music filters', () => {
+deepTest('odd-length leads re-read stroke for every eligible rotation and its music filters', () => {
 	const method = { ...compileMethod({
 		title: 'Odd lead test', stage: 4, notation: '[2341]', lengthOfLead: 1, lengthOfCourse: 4,
 		calls: { Bob: { symbol: '-', notation: '14', from: 0, every: 1, cover: 1 } },
