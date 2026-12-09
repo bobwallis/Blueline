@@ -115,14 +115,19 @@ function runTabTransition (type, updateFn) {
 /**
  * On every hashchange or popstate event, walk all registered fragment-aware tab bars,
  * remove any whose container is no longer in the DOM, and re-sync the rest to the
- * current URL fragment.
+ * current URL fragment, but only when still on the page they belong to.
  *
  * @returns {void}
  */
 function syncFragmentTabBars () {
+	const pageURL = window.location.href.split('#')[0];
 	fragmentTabBars.forEach(function (fragmentState, containerId) {
 		if (!document.body.contains(fragmentState.containerEl)) {
 			fragmentTabBars.delete(containerId);
+			return;
+		}
+		// History changes the URL before in-app navigation replaces the outgoing page.
+		if (fragmentState.pageURL !== pageURL) {
 			return;
 		}
 		syncTabBarToFragment(fragmentState.containerEl, true, true);
@@ -398,6 +403,7 @@ function TabBar (options) {
 		if (defaultFragment) {
 			fragmentTabBars.set(containerEl.id, {
 				containerEl: containerEl,
+				pageURL: window.location.href.split('#')[0],
 				defaultFragment: defaultFragment,
 				defaultTabId: defaultTab.id,
 				tabsByFragment: tabsByFragment
