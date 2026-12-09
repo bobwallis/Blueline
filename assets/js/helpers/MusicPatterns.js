@@ -13,8 +13,8 @@ export function analyseMusic (rows, { stage = rows[0]?.length, namedRows = [], s
 
 	// 2. Record each passage using positions relative to its one- or two-row
 	// span. Counts may overlap across categories, but not within a maximal run.
-	const add = (type, positions, rowIndex, base, name) => {
-		const first = positions[0], last = positions.at(-1);
+	const add = (type, first, stride, length, rowIndex, base, name) => {
+		const last = first + (length - 1) * stride;
 		const firstRow = rowIndex + Math.floor(first / stage), lastRow = rowIndex + Math.floor(last / stage);
 		const wrapped = firstRow !== lastRow;
 		// Compulsory rounds earn no points on its own; a genuine wrap into
@@ -29,11 +29,13 @@ export function analyseMusic (rows, { stage = rows[0]?.length, namedRows = [], s
 		result.score += score;
 		if (name) result.namedRows[name] = (result.namedRows[name] || 0) + 1;
 		else result[type]++;
-		const key = `${type}/${positions.length}/${position}/${stroke}`;
+		const key = `${type}/${length}/${position}/${stroke}`;
 		result.breakdown[key] = (result.breakdown[key] || 0) + 1;
-		// Only highlighting needs individual positions; touch summaries avoid
-		// retaining event objects for every row of every evaluated rotation.
-		if (includeEvents) events.push({ type, length: positions.length, rowIndex, positions, position, stroke, score, ...(name ? { name } : {}) });
+		// Only highlighting needs the individual positions.
+		if (includeEvents) {
+			const positions = Array.from({ length }, (_, i) => first + i * stride);
+			events.push({ type, length, rowIndex, positions, position, stroke, score, ...(name ? { name } : {}) });
+		}
 	};
 
 	// 3. Read handstroke followed by backstroke as one uninterrupted span.
@@ -63,7 +65,7 @@ export function analyseMusic (rows, { stage = rows[0]?.length, namedRows = [], s
 					const length = (end - start) / stride + 1;
 					// Longer runs gain one point per extra bell; thirds and
 					// Tittums gain half a point per bell beyond the first two.
-					if (length >= min) add(type, Array.from({ length }, (_, i) => start + i * stride), rowIndex, type === 'runs' ? length - minimum + 1 : 0.5 * (length - 2));
+					if (length >= min) add(type, start, stride, length, rowIndex, type === 'runs' ? length - minimum + 1 : 0.5 * (length - 2));
 					// Reuse the last bell so a new direction can start here.
 					start = end;
 				}
@@ -74,7 +76,7 @@ export function analyseMusic (rows, { stage = rows[0]?.length, namedRows = [], s
 		// inside the handstroke row whose match ends in the backstroke row.
 		for (const { name, row } of namedRows) {
 			for (let start = 0; start + stage <= span.length; start++) {
-				if (row.every((bell, i) => span[start + i] === bell)) add('namedRows', Array.from({ length: stage }, (_, i) => start + i), rowIndex, 3, name);
+				if (row.every((bell, i) => span[start + i] === bell)) add('namedRows', start, 1, stage, rowIndex, 3, name);
 			}
 		}
 
@@ -83,8 +85,8 @@ export function analyseMusic (rows, { stage = rows[0]?.length, namedRows = [], s
 		// including 5678, which also contributes its separate run points.
 		if (stage === 8) {
 			for (let offset = 0; offset < span.length; offset += stage) {
-				const [a, b, c, d] = span.slice(offset + 4, offset + 8);
-				if (a >= 3 && a <= 5 && b >= 3 && b <= 5 && a !== b && c === 6 && d === 7) add('crus', [offset + 4, offset + 5, offset + 6, offset + 7], rowIndex, 1);
+				const a = span[offset + 4], b = span[offset + 5], c = span[offset + 6], d = span[offset + 7];
+				if (a >= 3 && a <= 5 && b >= 3 && b <= 5 && a !== b && c === 6 && d === 7) add('crus', offset + 4, 1, 4, rowIndex, 1);
 			}
 		}
 		rowIndex += paired ? 2 : 1;
