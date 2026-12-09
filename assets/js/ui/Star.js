@@ -28,13 +28,17 @@ function getStarred () {
 /**
  * Add the star toggle to the method page tab bar.
  *
+ * @param {?HTMLElement} tabBar Method tab bar, if present.
+ * @param {Array<{url: string, title: string}>} list Starred methods.
  * @returns {void}
  */
-function addStarTab () {
-	const tabBar = document.getElementById('method_tabBar_');
+function addStarTab (tabBar, list) {
+	if (!tabBar) {
+		return;
+	}
 	const match = location.pathname.match(/\/methods\/view\/([^/.]+)/);
 	const heading = document.querySelector('header.section h1');
-	if (!tabBar || !match || !heading || tabBar.querySelector('.star')) {
+	if (!match || !heading || tabBar.querySelector('.star')) {
 		return;
 	}
 
@@ -46,8 +50,8 @@ function addStarTab () {
 	li.setAttribute('data-external', 'true');
 	li.setAttribute('role', 'button');
 
-	const render = function () {
-		const starred = getStarred().some((m) => m.url === url);
+	const render = function (starredList) {
+		const starred = starredList.some((m) => m.url === url);
 		li.classList.toggle('starred', starred);
 		li.setAttribute('aria-pressed', starred ? 'true' : 'false');
 		li.title = starred ? 'Remove from starred methods' : 'Add to starred methods';
@@ -61,23 +65,22 @@ function addStarTab () {
 			list.splice(index, 1);
 		}
 		LocalStorage.setItem(storageKey, list);
-		render();
+		render(list);
 	});
-	render();
+	render(list);
 	tabBar.appendChild(li);
 }
 
 /**
  * Fill any starred-methods placeholder with the user's list.
  *
+ * @param {NodeListOf<Element>} containers Starred-method placeholders.
+ * @param {Array<{url: string, title: string}>} list Starred methods.
  * @returns {void}
  */
-function renderStarredLists () {
-	const containers = document.querySelectorAll('.starred-methods');
-	const list = getStarred();
+function renderStarredLists (containers, list) {
 	for (let i = 0; i < containers.length; i++) {
 		const el = containers[i];
-		el.textContent = '';
 		el.hidden = list.length === 0;
 		if (list.length === 0) {
 			continue;
@@ -88,9 +91,10 @@ function renderStarredLists () {
 		heading.innerHTML = '<h2>Starred Methods</h2>';
 		const ul = document.createElement('ul');
 		ul.className = 'method-list';
+		const starred = !el.closest('[data-plain]');
 		list.forEach(function (m) {
 			const li = document.createElement('li');
-			li.classList.toggle('starred', !el.hasAttribute('data-plain'));
+			li.classList.toggle('starred', starred);
 			const a = document.createElement('a');
 			a.href = methodURL(m.url);
 			a.textContent = m.title;
@@ -105,11 +109,20 @@ function renderStarredLists () {
 /**
  * Flag starred methods in search and discover lists so CSS can show a star beside them.
  *
+ * @param {NodeListOf<Element>} items Method list items.
+ * @param {Array<{url: string, title: string}>} list Starred methods.
  * @returns {void}
  */
-function markStarredListItems () {
-	const starredUrls = new Set(getStarred().map((m) => methodURL(m.url)));
-	document.querySelectorAll('.method-list li, section.search li').forEach(function (li) {
+function markStarredListItems (items, list) {
+	if (items.length === 0) {
+		return;
+	}
+	const starredUrls = new Set(list.map((m) => methodURL(m.url)));
+	items.forEach(function (li) {
+		if (starredUrls.size === 0) {
+			li.classList.remove('starred');
+			return;
+		}
 		const a = li.querySelector('a');
 		li.classList.toggle('starred', !!a && !li.closest('[data-plain]') && starredUrls.has(a.href));
 	});
@@ -121,9 +134,20 @@ function markStarredListItems () {
  * @returns {void}
  */
 function update () {
-	addStarTab();
-	renderStarredLists();
-	markStarredListItems();
+	const tabBar = document.getElementById('method_tabBar_');
+	const containers = document.querySelectorAll('.starred-methods');
+	// Remove generated lists before selecting items, so they are not marked twice.
+	containers.forEach((container) => {
+		container.textContent = '';
+	});
+	const items = document.querySelectorAll('.method-list li, section.search li');
+	if (!tabBar && containers.length === 0 && items.length === 0) {
+		return;
+	}
+	const list = getStarred();
+	addStarTab(tabBar, list);
+	markStarredListItems(items, list);
+	renderStarredLists(containers, list);
 }
 
 update();
