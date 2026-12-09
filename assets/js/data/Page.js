@@ -8,6 +8,8 @@ import URLHelper from '../helpers/URL.js';
  */
 let mostRecentRequest = window.location.href;
 let pendingRequest = null;
+const clickRequestPrefix = Date.now().toString(36) + Math.random().toString(36).slice(2);
+let clickRequestId = 0;
 
 const Page = {
 	/**
@@ -44,7 +46,21 @@ const Page = {
 
 		const request = new XMLHttpRequest();
 		pendingRequest = request;
-		request.open('GET', ((url.indexOf('?') === -1) ? `${url}?chromeless=1` : `${url}&chromeless=1`), true);
+		const requestURL = new URL(url);
+		requestURL.hash = '';
+		requestURL.search += requestURL.search ? '&chromeless=1' : '?chromeless=1';
+		request.open('GET', requestURL.href, true);
+		if (type === 'click') {
+			const requestId = `${clickRequestPrefix}-${++clickRequestId}`;
+			const controller = navigator.serviceWorker?.controller;
+			request.setRequestHeader('X-Blueline-Page-Request', requestId);
+			if (controller) {
+				// Chromium does not propagate an aborted XHR's signal to the service worker.
+				request.addEventListener('abort', function () {
+					controller.postMessage({ type: 'cancelPageRequest', requestId });
+				});
+			}
+		}
 		request.onload = function () {
 			const content = this.response;
 			if (pendingRequest === request) {
