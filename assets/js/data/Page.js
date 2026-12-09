@@ -7,13 +7,13 @@ import URLHelper from '../helpers/URL.js';
  * requests and completed loads.
  */
 let mostRecentRequest = window.location.href;
+let pendingRequest = null;
 
 const Page = {
 	/**
 	 * Request a new page, update browser history state, and emit page events.
 	 *
-	 * Uses a `mostRecentRequest` guard so stale responses are ignored when users
-	 * navigate rapidly.
+	 * Cancels the previous in-flight request when users navigate rapidly.
 	 *
 	 * @param {string} url Target URL to request.
 	 * @param {string} type Navigation origin (for example `click`, `keyup`, `popstate`).
@@ -21,6 +21,10 @@ const Page = {
 	 */
 	request (url, type) {
 		url = URLHelper.absolutise(url);
+
+		if (pendingRequest !== null) {
+			pendingRequest.abort();
+		}
 
 		if (type !== 'popstate') {
 			if (type === 'keyup' && window.history.state !== null && window.history.state.type === 'keyup') {
@@ -39,16 +43,22 @@ const Page = {
 		mostRecentRequest = url;
 
 		const request = new XMLHttpRequest();
+		pendingRequest = request;
 		request.open('GET', ((url.indexOf('?') === -1) ? `${url}?chromeless=1` : `${url}&chromeless=1`), true);
 		request.onload = function () {
 			const content = this.response;
-			if (mostRecentRequest === url) {
+			if (pendingRequest === request) {
 				window.dispatchEvent(new CustomEvent('bl:page:loaded', {
 					detail: {
 						URL: url,
 						content
 					}
 				}));
+			}
+		};
+		request.onloadend = function () {
+			if (pendingRequest === request) {
+				pendingRequest = null;
 			}
 		};
 		request.send();

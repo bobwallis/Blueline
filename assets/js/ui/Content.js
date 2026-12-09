@@ -42,6 +42,7 @@ function runContentTransition (updateFn, transitionType) {
  */
 
 window.addEventListener('bl:page:request', function (event) {
+	clearTimeout(showLoadingTimeout);
 	const result = event.detail;
 	const requestURL = (result && result.newURL) || window.location.href;
 	const section = URLHelper.section(requestURL);
