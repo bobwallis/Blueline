@@ -15,6 +15,8 @@ import { musicReading } from '../../helpers/MusicPatterns.js';
  * The listeners below pause hidden-page work and dispose workers on navigation.
  */
 let current = null;
+const lineScoreFormat = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+const pointsFormat = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 function isTouchesTabActive () {
 	return document.getElementById('tab_method_touches')?.classList.contains('active');
@@ -38,6 +40,9 @@ class Touches {
 		this.progress = panel.querySelector('[data-touch-progress]');
 		this.results = panel.querySelector('[data-touch-results]');
 		this.dialog = panel.querySelector('[data-touch-dialog]');
+		this.dialog.addEventListener('close', () => {
+			if (!this.dialog.open) this.dialogOpener = null;
+		});
 		this.dialog.addEventListener('click', event => {
 			if (event.target === this.dialog) this.dialog.close();
 			if (!event.target.closest?.('.touch-line-row[data-notes]')) this.hideLineTooltip?.();
@@ -59,7 +64,7 @@ class Touches {
 		// 65s and named rows depend only on stage, so set them up once per page.
 		// "65s" names the two heaviest bells reversed (87s on eight). On odd
 		// stages, assuming a tenor behind switches to the next stage's named rows.
-		const { namedRows, namedRowsBehind } = compileMethod(this.config);
+		const { namedRows, namedRowsBehind } = this.compiledMethod();
 		this.back65 = panel.querySelector('[data-touch-back65]');
 		this.back65.checked = this.config.stage % 2 === 0;
 		this.back65Name = `${PlaceNotation.bellToChar(this.config.stage - 1)}${PlaceNotation.bellToChar(this.config.stage - 2)}s`;
@@ -233,8 +238,17 @@ class Touches {
 		return ranges;
 	}
 
+	compiledMethod () {
+		const nearCalls = !!LocalStorage.getSetting('method_near_calls', true);
+		if (!this.compiled || nearCalls !== this.compiledNearCalls) {
+			this.compiled = compileMethod(this.config, nearCalls);
+			this.compiledNearCalls = nearCalls;
+		}
+		return this.compiled;
+	}
+
 	configureCallingPositions () {
-		const method = compileMethod(this.config, !!LocalStorage.getSetting('method_near_calls', true));
+		const method = this.compiledMethod();
 		this.positionChoices.removeActiveItems();
 		this.positionChoices.setChoices(method.callingPositions.options, 'value', 'label', true);
 		this.positions.closest('.touch-position-setting').hidden = !method.callingPositions.options.length;
@@ -278,7 +292,7 @@ class Touches {
 				this.status.textContent = 'Select at least one touch length.';
 				return;
 			}
-			this.method = compileMethod(this.config, !!LocalStorage.getSetting('method_near_calls', true));
+			this.method = this.compiledMethod();
 			this.pool = new TouchSearchPool(this.method, { worker: this.config.workerURL, runtime: this.config.runtimeURL, music: this.config.musicURL }, pool => this.render(pool), { ...options, autoSingles: !this.singlesChangedByUser });
 			if (this.singles.checked) this.pool.setAllowSingles(true);
 			this.pool.start();
@@ -312,31 +326,44 @@ class Touches {
 		// A position filter can replace a rotation's representative; rebuild its
 		// card without changing the already-open dialog's proved composition.
 		if (!this.panel.isConnected) return;
+		const lengths = this.lengthRanges().length > 0;
+		const visible = new Set(lengths ? pool.matchingResults() : []);
 		const messages = {
 			running: pool.stalled ? 'No new touches found recently — still searching longer callings…' : pool.allowSingles ? 'Generating true touches, including singles…' : 'Generating true touches without singles…',
 			budget: 'Search budget reached.',
 			stopped: 'Search stopped.',
 			hidden: 'Search paused while the app is hidden.',
-			complete: pool.matchingResults().length ? 'Search complete for the current settings.' : 'No touches found matching these settings.',
+			complete: visible.size ? 'Search complete for the current settings.' : 'No touches found matching these settings.',
 			error: `Search failed: ${pool.error}. Already generated touches are retained.`,
 		};
-		const lengths = this.lengthRanges().length > 0;
 		this.status.textContent = lengths ? messages[pool.state] || '' : 'Select at least one touch length.';
 		this.status.classList.toggle('touch-running', pool.state === 'running');
 		this.singles.checked = pool.allowSingles;
 		this.singles.disabled = !this.method.calls.some(call => call.symbol === 's');
-		const visible = new Set(lengths ? pool.matchingResults() : []);
 		this.progress.textContent = `Best ${visible.size} touches shown · ${pool.results.size - visible.size} hidden · ${pool.nodes.toLocaleString()} changes explored`;
 		if (pool.pendingMusicCount) this.progress.textContent += ` · ${pool.pendingMusicCount} awaiting refreshed music${pool.state === 'stopped' ? ' (Search more to refresh)' : ''}`;
 		this.stop.hidden = pool.state !== 'running';
 		this.more.hidden = !lengths || !['budget', 'stopped'].includes(pool.state);
 		const focused = document.activeElement;
 		const focusedKey = this.results.contains(focused) ? focused.closest('[data-key]')?.dataset.key : null;
+		const visibleKeys = new Set([...visible].map(touch => touch.key));
+		for (const [key, { card }] of this.shown) {
+			if (visibleKeys.has(key)) continue;
+			if (this.dialog.open && card === this.dialogOpener) {
+				card.hidden = true;
+			} else {
+				card.remove();
+				this.shown.delete(key);
+			}
+		}
 		for (const touch of visible) {
 			const key = touch.key;
 			const previous = this.shown.get(key);
 			// Cards list music read with or without a tenor behind; rebuild on a switch.
-			if (previous?.touch === touch && previous.tenorBehind === pool.tenorBehind) continue;
+			if (previous?.touch === touch && previous.tenorBehind === pool.tenorBehind) {
+				previous.card.hidden = false;
+				continue;
+			}
 			try {
 				const card = this.addResult(touch);
 				if (previous) {
@@ -349,7 +376,6 @@ class Touches {
 				return;
 			}
 		}
-		for (const card of this.results.children) card.hidden = !visible.has(pool.results.get(card.dataset.key));
 		let next = this.results.firstElementChild;
 		for (const touch of visible) {
 			const card = this.shown.get(touch.key).card;
@@ -391,6 +417,7 @@ class Touches {
 		});
 		card.addEventListener('click', () => {
 			card.focus();
+			this.dialogOpener = card;
 			const origin = card.getBoundingClientRect();
 			try {
 				this.expandResult(touch, description, layouts);
@@ -494,7 +521,7 @@ class Touches {
 				place = segment.end;
 			}
 			bells(cell, row.bells, place, line.stage);
-			const score = element('span', row.score > 0 ? row.score.toLocaleString('en-GB', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) : '', 'touch-line-score');
+			const score = element('span', row.score > 0 ? lineScoreFormat.format(row.score) : '', 'touch-line-score');
 			const call = element('span', row.call, 'touch-line-call');
 			if (row.callPart) call.dataset.part = row.callPart;
 			for (const node of [score, cell, call]) node.setAttribute('role', 'cell');
@@ -566,7 +593,7 @@ class Touches {
 	}
 
 	points (value) {
-		return value.toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+		return pointsFormat.format(value);
 	}
 
 	musicSummary (touch) {

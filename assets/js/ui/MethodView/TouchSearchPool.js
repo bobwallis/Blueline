@@ -388,7 +388,13 @@ export default class TouchSearchPool {
 					entry.worker.postMessage({ type: 'prepare-singles' });
 				}
 			}
-			const shown = this.matchingResults().length;
+			// Scheduling needs only the threshold, not the sorted result list.
+			let shown = 0;
+			if (this.maximumResults >= 200) {
+				for (const touch of this.results.values()) {
+					if (this.matches(touch) && ++shown >= 200) break;
+				}
+			}
 			const sliceMs = Math.min(shown < 200 ? 500 : 1000, Math.max(1, this.remainingMs - (this.now() - this.startedAt)));
 			// Give each ready, idle worker one disjoint prefix subtree at a time.
 			for (const entry of this.workers) {
