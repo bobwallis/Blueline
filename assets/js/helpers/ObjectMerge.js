@@ -12,7 +12,7 @@ function cloneValue (value) {
 
 function mergeArray (target, source) {
 	// Merge arrays by index; entries not supplied by the source remain in the cloned target.
-	var destination = Array.isArray(target) ? structuredClone(target) : [];
+	var destination = Array.isArray(target) ? target.slice() : [];
 
 	source.forEach(function (item, index) {
 		if (typeof destination[index] === 'undefined') {
@@ -20,7 +20,7 @@ function mergeArray (target, source) {
 		} else if (Array.isArray(item) && Array.isArray(destination[index])) {
 			destination[index] = mergeArray(destination[index], item);
 		} else if (isPlainObject(item) && isPlainObject(destination[index])) {
-			destination[index] = mergeDeep(destination[index], item);
+			destination[index] = mergeObject(destination[index], item);
 		} else {
 			destination[index] = cloneValue(item);
 		}
@@ -29,19 +29,10 @@ function mergeArray (target, source) {
 	return destination;
 }
 
-/**
- * Recursively merge plain objects, merge arrays by index and replace scalar values.
- */
-function mergeDeep (target, source) {
-	if (Array.isArray(source)) {
-		return mergeArray(target, source);
-	}
-
-	if (!isPlainObject(source)) {
-		return source;
-	}
-
-	var destination = isPlainObject(target) ? structuredClone(target) : {};
+function mergeObject (target, source) {
+	// The target is already deep-cloned. Copy changed branches to preserve aliases
+	// in untouched branches without cloning their entire subtrees again.
+	var destination = isPlainObject(target) ? { ...target } : {};
 
 	Object.keys(source).forEach(function (key) {
 		// Avoid keys with special prototype semantics when copying into a plain object.
@@ -55,13 +46,28 @@ function mergeDeep (target, source) {
 		if (Array.isArray(sourceValue)) {
 			destination[key] = mergeArray(targetValue, sourceValue);
 		} else if (isPlainObject(sourceValue)) {
-			destination[key] = mergeDeep(targetValue, sourceValue);
+			destination[key] = mergeObject(targetValue, sourceValue);
 		} else {
 			destination[key] = sourceValue;
 		}
 	});
 
 	return destination;
+}
+
+/**
+ * Recursively merge plain objects, merge arrays by index and replace scalar values.
+ */
+function mergeDeep (target, source) {
+	if (Array.isArray(source)) {
+		return mergeArray(Array.isArray(target) ? structuredClone(target) : [], source);
+	}
+
+	if (!isPlainObject(source)) {
+		return source;
+	}
+
+	return mergeObject(isPlainObject(target) ? structuredClone(target) : {}, source);
 }
 
 function mergeAll (values) {
