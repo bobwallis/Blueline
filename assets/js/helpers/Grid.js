@@ -99,8 +99,9 @@ var MethodGrid = function (passedOptions) {
 		// If we're displaying multiple leads, pre-calculate the lead heads for later use
 		var leadHeads = [options.startRow];
 		if (numberOfLeads > 1) {
+			var leadPermutation = PlaceNotation.apply(options.notation.parsed, PlaceNotation.rounds(stage));
 			for (i = 1; i < numberOfLeads; ++i) {
-				leadHeads.push(PlaceNotation.apply(options.notation.parsed, leadHeads[i - 1]));
+				leadHeads.push(PlaceNotation.apply(leadPermutation, leadHeads[i - 1]));
 			}
 		}
 
