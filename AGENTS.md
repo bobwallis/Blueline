@@ -22,6 +22,15 @@
 
 The test environment uses the same database as development. The full suite can write to it, and `./bin/test` may prompt to create a schema or import data when the database is unavailable or empty; run it only where those effects are acceptable.
 
+## Test selection
+
+- Run relevant existing tests to validate changes; do not assume every change needs new tests.
+- Add tests only when they protect a meaningful requirement, reproduce a bug, or cover a plausible regression not already covered.
+- Before adding a test, identify the specific mistake it would catch and why existing tests would miss it. If there is no concrete answer, omit it.
+- Derive expected results from requirements or independently established examples, not by copying the implementation's output.
+- Avoid tests that merely restate straightforward implementation details, duplicate existing coverage, or lock down incidental formatting or internal structure.
+- Prefer extending an existing test over introducing a new test harness. Keeping the suite unchanged is an acceptable outcome.
+
 ## Code expectations
 
 - Prefer existing services, entities, repositories and helpers. Avoid unnecessary abstractions and dependencies.
