@@ -22,8 +22,8 @@ class Performance
     #[ORM\Column(type: 'string', length: 255)]
     private string $type;
 
-    #[ORM\Column(type: 'date', nullable: true)]
-    private ?\DateTime $date = null;
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $date = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
     private ?string $society = null;
@@ -149,9 +149,9 @@ class Performance
         return $this->type;
     }
 
-    public function setDate($date)
+    public function setDate(?\DateTimeInterface $date)
     {
-        $this->date = $date;
+        $this->date = null === $date ? null : \DateTimeImmutable::createFromInterface($date);
 
         return $this;
     }
