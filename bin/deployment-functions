@@ -30,6 +30,68 @@ is_managed_database_url() {
 	[[ "$url" =~ ^postgresql://${role}:[^@/?#]+@localhost:5432/blueline\?serverVersion=17\&charset=utf8$ ]]
 }
 
+ensure_service_checkout_access() {
+	local home_dir="" user file acl mask group_permissions entry answer
+	local -a missing_users=()
+	if [ -n "${HOME:-}" ] && home_dir="$(realpath -e -- "$HOME")" &&
+		[ "$home_dir" != / ] && [ -O "$home_dir" ] && [[ "$REPO_ROOT" == "$home_dir/"* ]]; then
+		for user in blueline-web blueline-image; do
+			if sudo -u "$user" test -x "$(dirname "$home_dir")" &&
+				! sudo -u "$user" test -x "$home_dir"; then
+				missing_users+=("$user")
+			fi
+		done
+	fi
+
+	if [ "${#missing_users[@]}" -gt 0 ]; then
+		echo "The following service accounts cannot traverse $home_dir: ${missing_users[*]}."
+		echo "Traverse access allows them to access known paths in your home where other permissions permit."
+		if [ "$NONINTERACTIVE" = true ]; then
+			echo "ERROR: Home directory access requires explicit interactive consent. Use a readable deployment path or configure access manually." >&2
+			return 1
+		fi
+		if ! read -r -p "Grant these accounts traverse-only access to $home_dir? [y/N]: " answer; then
+			answer=""
+		fi
+		if [[ ! "$answer" =~ ^([yY]|[yY][eE][sS])$ ]]; then
+			echo "ERROR: Home directory access was not granted." >&2
+			return 1
+		fi
+
+		acl="$(getfacl -cpn -- "$home_dir")" || return 1
+		mask="$(printf '%s\n' "$acl" | sed -n 's/^mask:://p')"
+		if [ -n "$mask" ] && [[ "$mask" != *x ]]; then
+			echo "ERROR: The home directory ACL mask prevents traversal; review its ACL manually to avoid widening other permissions." >&2
+			return 1
+		fi
+		if [ -z "$mask" ]; then
+			group_permissions="$(printf '%s\n' "$acl" | sed -n 's/^group:://p')"
+			mask="${group_permissions:0:2}x"
+		fi
+		entry="m::$mask"
+		for user in "${missing_users[@]}"; do
+			if grep -q "^user:$(id -u "$user"):" <<< "$acl"; then
+				echo "ERROR: $user already has a home directory ACL; review it manually before changing access." >&2
+				return 1
+			fi
+			entry+=",u:$user:--x"
+		done
+		sudo setfacl -n -m "$entry" -- "$home_dir" || return 1
+	fi
+
+	for user in blueline-web blueline-image; do
+		if [ "$user" = blueline-web ]; then
+			file="$REPO_ROOT/vendor/autoload.php"
+		else
+			file="$REPO_ROOT/bin/image-server.mjs"
+		fi
+		if ! sudo -u "$user" test -r "$file"; then
+			echo "ERROR: $user cannot traverse/read $file. Check path permissions or use a readable deployment path (e.g. /srv/blueline)." >&2
+			return 1
+		fi
+	done
+}
+
 load_maintenance_connection() {
 	[ "$APP_ENV" = prod ] || return 0
 	local file="$REPO_ROOT/.env.maintenance.local"

@@ -1137,8 +1137,14 @@ EOF
 			if ! id "$_service_user" >/dev/null 2>&1; then
 				sudo useradd --system --user-group --home-dir "/var/lib/${_service_user}" --shell /usr/sbin/nologin "$_service_user"
 			fi
-			if [ "$(id -u "$_service_user")" -eq 0 ] || [ "$(id -u "$_service_user")" -eq "$(id -u)" ] ||
-				sudo -u "$_service_user" test -w "$REPO_ROOT/composer.json"; then
+			if [ "$(id -u "$_service_user")" -eq 0 ] || [ "$(id -u "$_service_user")" -eq "$(id -u)" ]; then
+				echo "ERROR: $_service_user must be distinct from deployment/root and unable to write application code." >&2
+				exit 1
+			fi
+		done
+		ensure_service_checkout_access
+		for _service_user in blueline-web blueline-image; do
+			if sudo -u "$_service_user" test -w "$REPO_ROOT/composer.json"; then
 				echo "ERROR: $_service_user must be distinct from deployment/root and unable to write application code." >&2
 				exit 1
 			fi
@@ -1153,10 +1159,6 @@ EOF
 		fi
 		if [ -f "$REPO_ROOT/.env.prod.local" ]; then
 			sudo setfacl -m u:blueline-web:r "$REPO_ROOT/.env.prod.local"
-		fi
-		if ! sudo -u blueline-web test -r "$REPO_ROOT/vendor/autoload.php"; then
-			echo "ERROR: The web identity cannot traverse/read this checkout. Use a readable deployment path (e.g. /srv/blueline); do not grant access to private home directories." >&2
-			exit 1
 		fi
 		if [ -n "$STATIC_FILES_ROOT" ] &&
 			{ ! sudo -u blueline-web test -r "$STATIC_FILES_ROOT" || ! sudo -u blueline-web test -x "$STATIC_FILES_ROOT"; }; then
