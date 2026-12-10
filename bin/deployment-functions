@@ -1,5 +1,11 @@
 #!/bin/bash
 
+sudo_notice() {
+	printf '  Sudo: %s\n' "$1" >&2
+	shift
+	sudo "$@"
+}
+
 get_env_value() {
 	local key="$1" file="${2:-$ENV_LOCAL_FILE}"
 	[ -f "$file" ] || return 0
@@ -36,8 +42,8 @@ ensure_service_checkout_access() {
 	if [ -n "${HOME:-}" ] && home_dir="$(realpath -e -- "$HOME")" &&
 		[ "$home_dir" != / ] && [ -O "$home_dir" ] && [[ "$REPO_ROOT" == "$home_dir/"* ]]; then
 		for user in blueline-web blueline-image; do
-			if sudo -u "$user" test -x "$(dirname "$home_dir")" &&
-				! sudo -u "$user" test -x "$home_dir"; then
+			if sudo_notice "Check whether $user can traverse the home directory's parent." -u "$user" test -x "$(dirname "$home_dir")" &&
+				! sudo_notice "Check whether $user can traverse the home directory." -u "$user" test -x "$home_dir"; then
 				missing_users+=("$user")
 			fi
 		done
@@ -76,7 +82,7 @@ ensure_service_checkout_access() {
 			fi
 			entry+=",u:$user:--x"
 		done
-		sudo setfacl -n -m "$entry" -- "$home_dir" || return 1
+		sudo_notice "Grant the selected service accounts traversal access to $home_dir." setfacl -n -m "$entry" -- "$home_dir" || return 1
 	fi
 
 	for user in blueline-web blueline-image; do
@@ -85,7 +91,7 @@ ensure_service_checkout_access() {
 		else
 			file="$REPO_ROOT/bin/image-server.mjs"
 		fi
-		if ! sudo -u "$user" test -r "$file"; then
+		if ! sudo_notice "Check whether $user can read $file." -u "$user" test -r "$file"; then
 			echo "ERROR: $user cannot traverse/read $file. Check path permissions or use a readable deployment path (e.g. /srv/blueline)." >&2
 			return 1
 		fi
@@ -115,7 +121,7 @@ dump_runtime_environment() {
 	(umask 077; symfony composer dump-env prod)
 	setfacl -b -m u::rw-,g::---,o::--- "$file"
 	if id blueline-web >/dev/null 2>&1; then
-		sudo setfacl -m u:blueline-web:r "$file"
+		sudo_notice "Grant the web service read access to the compiled runtime environment." setfacl -m u:blueline-web:r "$file"
 	fi
 }
 
@@ -136,7 +142,7 @@ check_database_schema() {
 }
 
 grant_runtime_access() {
-	sudo -u postgres psql --no-psqlrc --set=ON_ERROR_STOP=1 --dbname=blueline <<'SQL'
+	sudo_notice "Configure PostgreSQL runtime role privileges as postgres." -u postgres psql --no-psqlrc --set=ON_ERROR_STOP=1 --dbname=blueline <<'SQL'
 BEGIN;
 ALTER ROLE blueline NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 ALTER ROLE blueline_web NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
@@ -196,6 +202,6 @@ install_repository_key() {
 		return 1
 	fi
 	gpg --batch --yes --dearmor --output "${key}.gpg" "$key"
-	sudo install -D -m 0644 "${key}.gpg" "$destination"
+	sudo_notice "Install the verified package repository signing key at $destination." install -D -m 0644 "${key}.gpg" "$destination"
 	rm -f "$key" "${key}.gpg"
 }

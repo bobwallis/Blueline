@@ -113,10 +113,10 @@ if [ "$APP_ENV" = prod ]; then
 	unset DATABASE_URL
 	dump_runtime_environment
 	if id blueline-web >/dev/null 2>&1; then
-		sudo setfacl -m u:blueline-web:r "$DATABASE_UPDATE_FILE"
+		sudo_notice "Grant the web service read access to the updated runtime environment." setfacl -m u:blueline-web:r "$DATABASE_UPDATE_FILE"
 	fi
 	if [ -d /run/systemd/system ] && [ "$(systemctl show blueline.service --property=WorkingDirectory --value)" = "$REPO_ROOT" ]; then
-		sudo systemctl restart blueline
+		sudo_notice "Restart the web service to apply the updated environment." systemctl restart blueline
 	else
 		echo "Production environment refreshed. Restart your manually managed web server to apply it."
 	fi

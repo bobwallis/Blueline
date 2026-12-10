@@ -515,12 +515,12 @@ fi
 
 echo "  OS: Debian $VERSION_ID (${VERSION_CODENAME:-}) — OK"
 
-if [ "$APP_ENV" = prod ] && [ "$NOSERVER_ARG" = false ] && sudo systemctl is-active --quiet blueline; then
+if [ "$APP_ENV" = prod ] && [ "$NOSERVER_ARG" = false ] && sudo_notice "Check whether the web service is running." systemctl is-active --quiet blueline; then
 	echo "  Stopping managed application services for the credential/dependency rebuild..."
-	if sudo systemctl is-active --quiet blueline-image; then
-		sudo systemctl stop blueline-image
+	if sudo_notice "Check whether the image service is running." systemctl is-active --quiet blueline-image; then
+		sudo_notice "Stop the image service for provisioning." systemctl stop blueline-image
 	fi
-	sudo systemctl stop blueline
+	sudo_notice "Stop the web service for provisioning." systemctl stop blueline
 fi
 
 
@@ -530,16 +530,17 @@ fi
 
 echo -e "\n\033[1mInstalling system packages\033[0m"
 
-sudo apt-get update -qq && sudo apt-get upgrade -q -y --no-install-recommends
+sudo_notice "Refresh the system package index." apt-get update -qq &&
+	sudo_notice "Upgrade installed system packages." apt-get upgrade -q -y --no-install-recommends
 
 # Core tools
-sudo apt-get install -q -y --no-install-recommends \
+sudo_notice "Install the core system and browser packages." apt-get install -q -y --no-install-recommends \
 	apt-utils jq locales sudo zip wget tree lsof procps dirmngr psmisc net-tools unzip curl nano less gpg lsb-release zsh brotli zstd zopfli tzdata chromium chromium-sandbox acl libnss3-tools
 
 # Configure NodeSource's Node.js 24 APT repository with a verified signing key.
 install_repository_key https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
 	/usr/share/keyrings/nodesource.gpg 6F71F525282841EEDAF851B42F59B5F99B1BE0B4
-sudo tee /etc/apt/sources.list.d/nodesource.sources >/dev/null <<'EOF'
+sudo_notice "Configure the NodeSource package repository." tee /etc/apt/sources.list.d/nodesource.sources >/dev/null <<'EOF'
 Types: deb
 URIs: https://deb.nodesource.com/node_24.x
 Suites: nodistro
@@ -550,23 +551,23 @@ EOF
 install_repository_key https://dl.cloudsmith.io/public/symfony/stable/gpg.key \
 	/usr/share/keyrings/symfony-stable.gpg 50E6CC074455E44423B0494C99CEF8A62216B73D
 echo 'deb [signed-by=/usr/share/keyrings/symfony-stable.gpg] https://dl.cloudsmith.io/public/symfony/stable/deb/debian any-version main' |
-	sudo tee /etc/apt/sources.list.d/symfony-stable.list >/dev/null
+	sudo_notice "Configure the Symfony CLI package repository." tee /etc/apt/sources.list.d/symfony-stable.list >/dev/null
 
 # Cloudflared — add Cloudflare apt source if not already present
 if [ "$APP_ENV" = prod ] && [ "$DEPLOYMENT_MODE" = cloudflared ]; then
 	_cloudflared_repo_added=false
 	if [ ! -f /etc/apt/sources.list.d/cloudflared.list ]; then
 		echo "  Adding Cloudflare cloudflared apt source..."
-		sudo mkdir -p --mode=0755 /usr/share/keyrings
+		sudo_notice "Create the system package signing-key directory." mkdir -p --mode=0755 /usr/share/keyrings
 		install_repository_key https://pkg.cloudflare.com/cloudflare-main.gpg \
 			/usr/share/keyrings/cloudflare-main.gpg CC94B39C77AE7342A68B89628A682D308D4E5E73,06C89DB3B80A8F4349697C76029E1444B7D9F50F
-		echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' | sudo tee /etc/apt/sources.list.d/cloudflared.list >/dev/null
+		echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' | sudo_notice "Configure the Cloudflare package repository." tee /etc/apt/sources.list.d/cloudflared.list >/dev/null
 		_cloudflared_repo_added=true
 	fi
 	if [ "$_cloudflared_repo_added" = true ]; then
-		sudo apt-get update -q
+		sudo_notice "Refresh the package index for Cloudflare." apt-get update -q
 	fi
-	sudo apt-get install -q -y cloudflared
+	sudo_notice "Install cloudflared." apt-get install -q -y cloudflared
 fi
 
 # Use the packaged ZTS runtime, with a pinned repository signing identity.
@@ -576,24 +577,24 @@ elif ! command -v frankenphp > /dev/null 2>&1; then
 	install_repository_key https://pkg.henderkes.com/api/packages/84/debian/repository.key \
 		/usr/share/keyrings/static-php84.gpg 84C55642FCEBE5C81B8ECAF984A79E3970A7B254
 	echo 'deb [signed-by=/usr/share/keyrings/static-php84.gpg] https://pkg.henderkes.com/api/packages/84/debian php-zts main' |
-		sudo tee /etc/apt/sources.list.d/static-php84.list >/dev/null
+		sudo_notice "Configure the FrankenPHP package repository." tee /etc/apt/sources.list.d/static-php84.list >/dev/null
 else
 	echo "  Using existing FrankenPHP package source; review its signing keys with apt-cache policy."
 fi
-sudo apt-get update -q
-sudo apt-get install -q -y nodejs symfony-cli
+sudo_notice "Refresh the package index for configured repositories." apt-get update -q
+sudo_notice "Install Node.js and the Symfony CLI." apt-get install -q -y nodejs symfony-cli
 if [ "$APP_ENV" = dev ] || [ "$NOSERVER_ARG" = false ]; then
-	sudo apt-get install -q -y frankenphp php-zts-cli php-zts-embed php-zts-pdo php-zts-pdo-pgsql php-zts-mbstring
+	sudo_notice "Install FrankenPHP and its PHP extensions." apt-get install -q -y frankenphp php-zts-cli php-zts-embed php-zts-pdo php-zts-pdo-pgsql php-zts-mbstring
 fi
 
 # Postgres client, plus PHP 8.4 and extensions (Debian Trixie default — no extra apt source needed)
-sudo apt-get install -y -q --no-install-recommends \
+sudo_notice "Install PostgreSQL client, Composer and PHP packages." apt-get install -y -q --no-install-recommends \
 	postgresql-client-17 \
 	composer php8.4-cli php8.4-opcache php8.4-pgsql php8.4-mbstring php8.4-xml php8.4-curl
 
 if [ "$APP_ENV" = "dev" ]; then
 	# Install some CLI tools used by VS Code
-	sudo apt-get install -y -q --no-install-recommends \
+	sudo_notice "Install development command-line tools." apt-get install -y -q --no-install-recommends \
 		ripgrep silversearcher-ag shellcheck
 fi
 
@@ -611,19 +612,19 @@ fi
 echo -e "\n\033[1mConfiguring locale and timezone\033[0m"
 
 if ! grep -q '^en_GB.UTF-8 UTF-8$' /etc/locale.gen; then
-	echo "en_GB.UTF-8 UTF-8" | sudo tee -a /etc/locale.gen > /dev/null
+	echo "en_GB.UTF-8 UTF-8" | sudo_notice "Enable the British English UTF-8 locale." tee -a /etc/locale.gen > /dev/null
 fi
-sudo locale-gen en_GB.UTF-8 > /dev/null
-sudo update-locale LANG=en_GB.UTF-8 LC_ALL=en_GB.UTF-8
+sudo_notice "Generate the British English UTF-8 locale." locale-gen en_GB.UTF-8 > /dev/null
+sudo_notice "Set the system locale to British English UTF-8." update-locale LANG=en_GB.UTF-8 LC_ALL=en_GB.UTF-8
 export LANG=en_GB.UTF-8
 export LC_ALL=en_GB.UTF-8
 echo "  Locale set to en_GB.UTF-8."
 
 if [ -f /usr/share/zoneinfo/Europe/London ]; then
-	echo "Europe/London" | sudo tee /etc/timezone > /dev/null
-	sudo ln -snf /usr/share/zoneinfo/Europe/London /etc/localtime
+	echo "Europe/London" | sudo_notice "Set the system timezone configuration to Europe/London." tee /etc/timezone > /dev/null
+	sudo_notice "Link the system timezone to Europe/London." ln -snf /usr/share/zoneinfo/Europe/London /etc/localtime
 	if [ "$IS_DOCKER" = false ] && command -v timedatectl > /dev/null 2>&1; then
-		sudo timedatectl set-timezone Europe/London || true
+		sudo_notice "Apply the Europe/London timezone using timedatectl." timedatectl set-timezone Europe/London || true
 	fi
 	echo "  Timezone set to Europe/London."
 else
@@ -679,7 +680,7 @@ if [ ! -d "$_php_cli_conf_dir" ]; then
 	echo "  WARNING: PHP CLI conf.d directory not found at $_php_cli_conf_dir; skipping OPcache configuration." >&2
 elif [ ! -f "$_php_opcache_conf" ] || ! diff -q <(echo "$_desired_php_opcache_conf") "$_php_opcache_conf" > /dev/null 2>&1; then
 	echo "  Writing OPcache config to $_php_opcache_conf..."
-	echo "$_desired_php_opcache_conf" | sudo tee "$_php_opcache_conf" > /dev/null
+	echo "$_desired_php_opcache_conf" | sudo_notice "Write the PHP OPcache configuration." tee "$_php_opcache_conf" > /dev/null
 	PHP_OPCACHE_CHANGED=true
 	echo "  OPcache configuration applied."
 else
@@ -698,15 +699,16 @@ if [ "$NODATABASE_ARG" = true ]; then
 	echo "  Reminder: configure a reachable PostgreSQL server and credentials yourself."
 else
 	# Install PostgreSQL 17 (Debian Trixie default — no extra apt source needed)
-	sudo apt-get install -y -q --no-install-recommends postgresql-17
+	sudo_notice "Install PostgreSQL 17." apt-get install -y -q --no-install-recommends postgresql-17
 
 	DB_PASS=""
 	if [ "$IS_DOCKER" = false ]; then
-		sudo systemctl enable --now postgresql
+		sudo_notice "Enable and start PostgreSQL." systemctl enable --now postgresql
 	else
 		# Containers generally do not run systemd as PID 1; start cluster directly.
-		if ! sudo pg_ctlcluster 17 main start; then
+		if ! sudo_notice "Start the PostgreSQL 17 main cluster." pg_ctlcluster 17 main start; then
 			# pg_ctlcluster returns non-zero when the cluster is already running.
+			printf '  Sudo: Check whether the PostgreSQL 17 main cluster is running.\n' >&2
 			if sudo pg_ctlcluster 17 main status > /dev/null 2>&1; then
 				echo "  PostgreSQL cluster already running."
 			else
@@ -720,19 +722,19 @@ else
 	fi
 
 	# Create role if it doesn't already exist
-	_role_exists="$(sudo -u postgres psql --no-psqlrc --set=ON_ERROR_STOP=1 -tAc "SELECT 1 FROM pg_roles WHERE rolname='blueline'")"
+	_role_exists="$(sudo_notice "Check whether the Blueline PostgreSQL role exists." -u postgres psql --no-psqlrc --set=ON_ERROR_STOP=1 -tAc "SELECT 1 FROM pg_roles WHERE rolname='blueline'")"
 	if [ "$_role_exists" != "1" ]; then
 		if [ -z "$DB_PASS" ]; then
 			DB_PASS="$(openssl rand -hex 16)"
 		fi
-		sudo -u postgres psql --no-psqlrc --set=ON_ERROR_STOP=1 <<SQL
+		sudo_notice "Create the Blueline PostgreSQL role and password." -u postgres psql --no-psqlrc --set=ON_ERROR_STOP=1 <<SQL
 SET password_encryption = 'scram-sha-256';
 CREATE ROLE blueline LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '${DB_PASS}';
 SQL
 		echo "  Created PostgreSQL role 'blueline'."
 	else
 		if [ "$IS_DOCKER" = true ] && [ "$APP_ENV" = dev ]; then
-			sudo -u postgres psql -c "ALTER ROLE blueline WITH PASSWORD '${DB_PASS}';"
+			sudo_notice "Reset the development PostgreSQL role password." -u postgres psql -c "ALTER ROLE blueline WITH PASSWORD '${DB_PASS}';"
 			echo "  PostgreSQL role 'blueline' already exists — password reset to default dev value."
 		else
 			echo "  PostgreSQL role 'blueline' already exists — skipping creation."
@@ -740,9 +742,9 @@ SQL
 	fi
 
 	# Create database if it doesn't already exist
-	_db_exists="$(sudo -u postgres psql --no-psqlrc --set=ON_ERROR_STOP=1 -tAc "SELECT 1 FROM pg_database WHERE datname='blueline'")"
+	_db_exists="$(sudo_notice "Check whether the Blueline PostgreSQL database exists." -u postgres psql --no-psqlrc --set=ON_ERROR_STOP=1 -tAc "SELECT 1 FROM pg_database WHERE datname='blueline'")"
 	if [ "$_db_exists" != "1" ]; then
-		sudo -u postgres psql -c "CREATE DATABASE blueline OWNER blueline;"
+		sudo_notice "Create the Blueline PostgreSQL database." -u postgres psql -c "CREATE DATABASE blueline OWNER blueline;"
 		echo "  Created PostgreSQL database 'blueline'."
 	else
 		echo "  PostgreSQL database 'blueline' already exists — skipping creation."
@@ -769,11 +771,11 @@ PGCONF
 )"
 	if [ ! -f "$_pg_tuning_conf" ] || ! diff -q <(echo "$_desired_pg_tuning") "$_pg_tuning_conf" > /dev/null 2>&1; then
 		echo "  Writing PostgreSQL tuning config to $_pg_tuning_conf..."
-		echo "$_desired_pg_tuning" | sudo tee "$_pg_tuning_conf" > /dev/null
+		echo "$_desired_pg_tuning" | sudo_notice "Write the PostgreSQL tuning configuration." tee "$_pg_tuning_conf" > /dev/null
 		if [ "$IS_DOCKER" = false ]; then
-			sudo systemctl reload postgresql
+			sudo_notice "Reload PostgreSQL to apply its tuning configuration." systemctl reload postgresql
 		else
-			sudo pg_ctlcluster 17 main reload
+			sudo_notice "Reload the PostgreSQL 17 main cluster configuration." pg_ctlcluster 17 main reload
 		fi
 		echo "  PostgreSQL tuning applied and service reloaded."
 	else
@@ -791,7 +793,7 @@ PGCONF
 			fi
 			if [[ "$_maintenance_url" == postgresql://blueline:blueline@* ]]; then
 				DB_PASS="$(openssl rand -hex 16)"
-				sudo -u postgres psql --no-psqlrc --set=ON_ERROR_STOP=1 <<SQL
+				sudo_notice "Replace the default PostgreSQL maintenance password." -u postgres psql --no-psqlrc --set=ON_ERROR_STOP=1 <<SQL
 SET password_encryption = 'scram-sha-256';
 ALTER ROLE blueline PASSWORD '${DB_PASS}';
 SQL
@@ -811,7 +813,7 @@ SQL
 		_runtime_url="$(get_env_value DATABASE_URL)"
 		if ! is_managed_database_url "$_runtime_url" blueline_web; then
 			_runtime_pass="$(openssl rand -hex 16)"
-			sudo -u postgres psql --no-psqlrc --set=ON_ERROR_STOP=1 <<SQL
+			sudo_notice "Create or update the PostgreSQL runtime role and password." -u postgres psql --no-psqlrc --set=ON_ERROR_STOP=1 <<SQL
 SET password_encryption = 'scram-sha-256';
 SELECT 'CREATE ROLE blueline_web LOGIN'
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'blueline_web') \gexec
@@ -859,7 +861,7 @@ if ! grep -q "^DATABASE_URL=" "$REPO_ROOT/.env.local"; then
 			echo "  Written DATABASE_URL for VM environment."
 		else
 			DB_PASS="$(openssl rand -hex 16)"
-			sudo -u postgres psql -c "ALTER ROLE blueline WITH PASSWORD '${DB_PASS}';"
+			sudo_notice "Rotate the PostgreSQL maintenance role password." -u postgres psql -c "ALTER ROLE blueline WITH PASSWORD '${DB_PASS}';"
 			upsert_env_value DATABASE_URL "\"postgresql://blueline:${DB_PASS}@localhost:5432/blueline?serverVersion=17&charset=utf8\"" "$REPO_ROOT/.env.local"
 			echo "  DATABASE_URL was missing and PostgreSQL passwords cannot be recovered; rotated password for role 'blueline' and wrote a fresh DATABASE_URL."
 		fi
@@ -1135,7 +1137,7 @@ EOF
 	if [ "$APP_ENV" = "prod" ]; then
 		for _service_user in blueline-web blueline-image; do
 			if ! id "$_service_user" >/dev/null 2>&1; then
-				sudo useradd --system --user-group --home-dir "/var/lib/${_service_user}" --shell /usr/sbin/nologin "$_service_user"
+				sudo_notice "Create the $_service_user system account." useradd --system --user-group --home-dir "/var/lib/${_service_user}" --shell /usr/sbin/nologin "$_service_user"
 			fi
 			if [ "$(id -u "$_service_user")" -eq 0 ] || [ "$(id -u "$_service_user")" -eq "$(id -u)" ]; then
 				echo "ERROR: $_service_user must be distinct from deployment/root and unable to write application code." >&2
@@ -1144,24 +1146,26 @@ EOF
 		done
 		ensure_service_checkout_access
 		for _service_user in blueline-web blueline-image; do
-			if sudo -u "$_service_user" test -w "$REPO_ROOT/composer.json"; then
+			if sudo_notice "Check whether $_service_user can write application code." -u "$_service_user" test -w "$REPO_ROOT/composer.json"; then
 				echo "ERROR: $_service_user must be distinct from deployment/root and unable to write application code." >&2
 				exit 1
 			fi
 		done
 		mkdir -p "$REPO_ROOT/var/cache" "$REPO_ROOT/var/log" "$REPO_ROOT/var/minify"
-		sudo setfacl -Rm "u:blueline-web:rwX,u:$(whoami):rwX" "$REPO_ROOT/var/cache" "$REPO_ROOT/var/log" "$REPO_ROOT/var/minify"
+		sudo_notice "Grant the web and deployment users access to runtime directories." setfacl -Rm "u:blueline-web:rwX,u:$(whoami):rwX" "$REPO_ROOT/var/cache" "$REPO_ROOT/var/log" "$REPO_ROOT/var/minify"
 		find "$REPO_ROOT/var/cache" "$REPO_ROOT/var/log" "$REPO_ROOT/var/minify" -type d -exec \
-			sudo setfacl -m "d:u:blueline-web:rwx,d:u:$(whoami):rwx" {} +
-		sudo setfacl -m u:blueline-web:r "$REPO_ROOT/.env.local"
+			sh -c 'printf "  Sudo: Set inherited runtime directory permissions.\n" >&2; exec sudo "$@"' sh \
+			setfacl -m "d:u:blueline-web:rwx,d:u:$(whoami):rwx" {} +
+		sudo_notice "Grant the web service read access to the local runtime environment." setfacl -m u:blueline-web:r "$REPO_ROOT/.env.local"
 		if [ -f "$REPO_ROOT/.env.local.php" ]; then
-			sudo setfacl -m u:blueline-web:r "$REPO_ROOT/.env.local.php"
+			sudo_notice "Grant the web service read access to the compiled runtime environment." setfacl -m u:blueline-web:r "$REPO_ROOT/.env.local.php"
 		fi
 		if [ -f "$REPO_ROOT/.env.prod.local" ]; then
-			sudo setfacl -m u:blueline-web:r "$REPO_ROOT/.env.prod.local"
+			sudo_notice "Grant the web service read access to the production runtime environment." setfacl -m u:blueline-web:r "$REPO_ROOT/.env.prod.local"
 		fi
 		if [ -n "$STATIC_FILES_ROOT" ] &&
-			{ ! sudo -u blueline-web test -r "$STATIC_FILES_ROOT" || ! sudo -u blueline-web test -x "$STATIC_FILES_ROOT"; }; then
+			{ ! sudo_notice "Check whether the web service can read the static directory." -u blueline-web test -r "$STATIC_FILES_ROOT" ||
+				! sudo_notice "Check whether the web service can traverse the static directory." -u blueline-web test -x "$STATIC_FILES_ROOT"; }; then
 			echo "ERROR: The web identity cannot read/traverse the configured public static directory." >&2
 			exit 1
 		fi
@@ -1201,45 +1205,45 @@ WantedBy=multi-user.target"
 
 		# Write unit file only if absent or content has changed
 		if [ ! -f "$_unit_file" ] || ! diff -q <(echo "$_desired_unit") "$_unit_file" > /dev/null 2>&1; then
-			echo "$_desired_unit" | sudo tee "$_unit_file" > /dev/null
+			echo "$_desired_unit" | sudo_notice "Write the web service unit." tee "$_unit_file" > /dev/null
 			echo "  Written $_unit_file."
 		else
 			echo "  systemd unit file unchanged."
 		fi
-		sudo systemctl daemon-reload
+		sudo_notice "Reload systemd service definitions." systemctl daemon-reload
 
-		sudo systemctl enable blueline
-		if sudo systemctl is-active --quiet blueline; then
+		sudo_notice "Enable the web service." systemctl enable blueline
+		if sudo_notice "Check whether the web service is running." systemctl is-active --quiet blueline; then
 			echo "  Restarting blueline.service to ensure configuration is applied..."
-			sudo systemctl restart blueline
+			sudo_notice "Restart the web service." systemctl restart blueline
 		else
 			echo "  Starting blueline.service..."
-			sudo systemctl start blueline
+			sudo_notice "Start the web service." systemctl start blueline
 		fi
 		echo "  blueline.service enabled and started."
 
 		_origin_ca="/var/lib/blueline-web/caddy/pki/authorities/local/root.crt"
 		for _ in {1..30}; do
-			if sudo test -s "$_origin_ca"; then
+			if sudo_notice "Check whether Caddy has generated its origin CA certificate." test -s "$_origin_ca"; then
 				break
 			fi
 			sleep 1
 		done
-		if ! sudo test -s "$_origin_ca"; then
+		if ! sudo_notice "Verify that Caddy generated its origin CA certificate." test -s "$_origin_ca"; then
 			echo "ERROR: Caddy did not generate its private CA certificate. Inspect blueline.service." >&2
 			exit 1
 		fi
-		sudo install -D -m 0644 "$_origin_ca" /etc/blueline/origin-ca.crt
-		sudo install -d -o blueline-image -g blueline-image -m 0700 /var/lib/blueline-image/.pki/nssdb
-		if ! sudo test -f /var/lib/blueline-image/.pki/nssdb/cert9.db; then
-			sudo -u blueline-image certutil -N --empty-password -d sql:/var/lib/blueline-image/.pki/nssdb
+		sudo_notice "Install Caddy's origin CA certificate for local services." install -D -m 0644 "$_origin_ca" /etc/blueline/origin-ca.crt
+		sudo_notice "Create the image service certificate store directory." install -d -o blueline-image -g blueline-image -m 0700 /var/lib/blueline-image/.pki/nssdb
+		if ! sudo_notice "Check whether the image service certificate store exists." test -f /var/lib/blueline-image/.pki/nssdb/cert9.db; then
+			sudo_notice "Initialise the image service certificate store." -u blueline-image certutil -N --empty-password -d sql:/var/lib/blueline-image/.pki/nssdb
 		fi
-		_renderer_certificates="$(sudo -u blueline-image certutil -L -d sql:/var/lib/blueline-image/.pki/nssdb)"
+		_renderer_certificates="$(sudo_notice "List certificates trusted by the image service." -u blueline-image certutil -L -d sql:/var/lib/blueline-image/.pki/nssdb)"
 		if grep -Eq '^Blueline origin CA[[:space:]]+[A-Za-z,]+[[:space:]]*$' <<< "$_renderer_certificates"; then
-			sudo -u blueline-image certutil -D -n 'Blueline origin CA' \
+			sudo_notice "Remove the previous origin CA from the image service certificate store." -u blueline-image certutil -D -n 'Blueline origin CA' \
 				-d sql:/var/lib/blueline-image/.pki/nssdb
 		fi
-		sudo -u blueline-image certutil -A -n 'Blueline origin CA' -t 'C,,' \
+		sudo_notice "Trust the current origin CA in the image service certificate store." -u blueline-image certutil -A -n 'Blueline origin CA' -t 'C,,' \
 			-i /etc/blueline/origin-ca.crt -d sql:/var/lib/blueline-image/.pki/nssdb
 
 		_renderer_port="$FRANKENPHP_PORT"
@@ -1287,20 +1291,20 @@ WantedBy=multi-user.target"
 
 		_image_unit_file="/etc/systemd/system/blueline-image.service"
 		if [ ! -f "$_image_unit_file" ] || ! diff -q <(echo "$_desired_image_unit") "$_image_unit_file" > /dev/null 2>&1; then
-			echo "$_desired_image_unit" | sudo tee "$_image_unit_file" > /dev/null
+			echo "$_desired_image_unit" | sudo_notice "Write the image service unit." tee "$_image_unit_file" > /dev/null
 			echo "  Written $_image_unit_file."
-			sudo systemctl daemon-reload
+			sudo_notice "Reload systemd service definitions." systemctl daemon-reload
 		else
 			echo "  image server unit file unchanged — skipping reload."
 		fi
 
-		sudo systemctl enable blueline-image
-		if sudo systemctl is-active --quiet blueline-image; then
+		sudo_notice "Enable the image service." systemctl enable blueline-image
+		if sudo_notice "Check whether the image service is running." systemctl is-active --quiet blueline-image; then
 			echo "  Restarting blueline-image.service to ensure configuration is applied..."
-			sudo systemctl restart blueline-image
+			sudo_notice "Restart the image service." systemctl restart blueline-image
 		else
 			echo "  Starting blueline-image.service..."
-			sudo systemctl start blueline-image
+			sudo_notice "Start the image service." systemctl start blueline-image
 		fi
 		echo "  blueline-image.service enabled and started."
 	else
@@ -1398,11 +1402,12 @@ CFCONFIG
 		fi
 
 		# Install service only if missing, then ensure it is enabled/running.
+		printf '  Sudo: Check whether the cloudflared service is installed.\n' >&2
 		if ! sudo systemctl list-unit-files cloudflared.service --no-legend 2>/dev/null | grep -q '^cloudflared\.service'; then
-			sudo cloudflared --config "$_cf_config_file" service install --no-update-service
+			sudo_notice "Install the cloudflared service." cloudflared --config "$_cf_config_file" service install --no-update-service
 			echo "  cloudflared service installed."
 		fi
-		_cf_exec_start="$(sudo systemctl show cloudflared.service --property=ExecStart --value)"
+		_cf_exec_start="$(sudo_notice "Inspect the cloudflared service configuration." systemctl show cloudflared.service --property=ExecStart --value)"
 		_cf_service_config=""
 		if [[ "$_cf_exec_start" =~ --config(=|[[:space:]])([^[:space:]\;\}]+) ]]; then
 			_cf_service_config="${BASH_REMATCH[2]}"
@@ -1412,21 +1417,21 @@ CFCONFIG
 			exit 1
 		fi
 		if [ "$_cf_service_config" != "$_cf_config_file" ]; then
-			if sudo test -f "$_cf_service_config" &&
-				! sudo grep -Eq "^tunnel:[[:space:]]*${TUNNEL_ID}[[:space:]]*$" "$_cf_service_config"; then
+			if sudo_notice "Check whether the cloudflared service configuration exists." test -f "$_cf_service_config" &&
+				! sudo_notice "Check which tunnel the cloudflared service configuration uses." grep -Eq "^tunnel:[[:space:]]*${TUNNEL_ID}[[:space:]]*$" "$_cf_service_config"; then
 				echo "ERROR: The active cloudflared configuration belongs to another tunnel; no service configuration was replaced." >&2
 				exit 1
 			fi
-			if ! sudo cmp -s "$_cf_config_file" "$_cf_service_config"; then
-				sudo install -D -m 0644 "$_cf_config_file" "$_cf_service_config"
+			if ! sudo_notice "Compare the managed and active cloudflared configurations." cmp -s "$_cf_config_file" "$_cf_service_config"; then
+				sudo_notice "Install the updated cloudflared service configuration." install -D -m 0644 "$_cf_config_file" "$_cf_service_config"
 			fi
 		fi
-		sudo systemctl enable cloudflared
-		if sudo systemctl is-active --quiet cloudflared; then
+		sudo_notice "Enable the cloudflared service." systemctl enable cloudflared
+		if sudo_notice "Check whether the cloudflared service is running." systemctl is-active --quiet cloudflared; then
 			echo "  Restarting cloudflared.service to apply configuration and CA trust..."
-			sudo systemctl restart cloudflared
+			sudo_notice "Restart cloudflared to apply configuration and CA trust." systemctl restart cloudflared
 		else
-			sudo systemctl start cloudflared
+			sudo_notice "Start the cloudflared service." systemctl start cloudflared
 		fi
 		echo "  cloudflared service enabled and started."
 
@@ -1439,9 +1444,9 @@ SYSCTLCONF
 )"
 		_sysctl_conf_file="/etc/sysctl.d/99-cloudflared.conf"
 		if [ ! -f "$_sysctl_conf_file" ] || ! diff -q <(echo "$_desired_sysctl_conf") "$_sysctl_conf_file" > /dev/null 2>&1; then
-			echo "$_desired_sysctl_conf" | sudo tee "$_sysctl_conf_file" > /dev/null
-			sudo sysctl -w net.core.rmem_max=7500000
-			sudo sysctl -w net.core.wmem_max=7500000
+			echo "$_desired_sysctl_conf" | sudo_notice "Write the cloudflared socket buffer configuration." tee "$_sysctl_conf_file" > /dev/null
+			sudo_notice "Apply the cloudflared receive buffer limit." sysctl -w net.core.rmem_max=7500000
+			sudo_notice "Apply the cloudflared send buffer limit." sysctl -w net.core.wmem_max=7500000
 			echo "  Kernel socket buffer tuning written to $_sysctl_conf_file and applied."
 		else
 			echo "  Kernel socket buffer tuning already up to date — skipping."
@@ -1461,7 +1466,7 @@ fi
 # SECTION 10: Finalisation
 # ##############################################################################
 # Clean up apt caches
-sudo apt-get clean
+sudo_notice "Clean the system package download cache." apt-get clean
 
 # And finalise Symfony environment
 echo -e "\n\033[1mResetting dev environment\033[0m"
@@ -1481,7 +1486,7 @@ if [ "$APP_ENV" = "prod" ]; then
 	symfony composer dump-autoload --no-dev --classmap-authoritative
 	APP_ENV=prod symfony console error:dump -f var/cache/prod/error_pages/
 	if [ "$NOSERVER_ARG" = false ]; then
-		sudo systemctl restart blueline blueline-image
+		sudo_notice "Restart the web and image services after production finalisation." systemctl restart blueline blueline-image
 	fi
 	echo "  Production finalisation complete."
 fi
