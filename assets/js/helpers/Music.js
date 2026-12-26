@@ -1,7 +1,12 @@
 import PlaceNotation from './PlaceNotation.js';
 import { analyseMusic } from './MusicPatterns.js';
 
-const namedRows = [{}, {}, {}, {}, {},
+const namedRows = [
+	{},
+	{},
+	{},
+	{},
+	{},
 	{ 'Weasels': [0, 3, 1, 2, 4] },
 	{ 'Hagdyke': [2, 3, 0, 1, 4, 5] },
 	{ 'Roller Coaster': [2, 1, 0, 5, 4, 3, 6] },
@@ -10,7 +15,9 @@ const namedRows = [{}, {}, {}, {}, {},
 	{ 'Roller Coaster': [2, 1, 0, 5, 4, 3, 8, 7, 6, 9], 'Hagdyke': [2, 3, 0, 1, 6, 7, 4, 5, 8, 9] },
 	{},
 	{ 'Hagdyke': [0, 1, 4, 5, 2, 3, 8, 9, 6, 7, 10, 11] },
-	{}, {}, {},
+	{},
+	{},
+	{},
 	{ 'Roller Coaster': [2, 1, 0, 5, 4, 3, 8, 7, 6, 11, 10, 9, 14, 13, 12, 15] }
 ].map((entries, stage) => {
 	if (stage > 1) {

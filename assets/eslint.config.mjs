@@ -19,7 +19,18 @@ const configurations = [
 			'@stylistic': stylistic,
 		},
 		rules: {
-			'@stylistic/array-bracket-spacing': ['error', 'never'],
+			'@stylistic/list-style': ['error', {
+				overrides: {
+					'()': 'off',
+					'[]': {
+						singleLine: {
+							spacing: 'never',
+						},
+					},
+					'{}': 'off',
+					'<>': 'off',
+				},
+			}],
 			'@stylistic/arrow-spacing': ['error', { before: true, after: true }],
 			'@stylistic/block-spacing': ['error', 'always'],
 			'@stylistic/computed-property-spacing': ['error', 'never'],
