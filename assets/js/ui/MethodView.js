@@ -403,6 +403,30 @@ var checkForNewSettings = function () {
 window.addEventListener('bl:page:finished', checkForNewSettings);
 checkForNewSettings(); // Initial run
 
+var updatePracticeCalls = function () {
+	var link = document.querySelector('#tab_method_practice a');
+	if (!link) return;
+
+	var parameters = new URLSearchParams(link.hash.slice(1));
+	if (!link.dataset.allCalls) {
+		var allCalls = parameters.get('calls');
+		if (allCalls === null) return;
+		link.dataset.allCalls = allCalls;
+	}
+
+	var unwantedSuffix = LocalStorage.getSetting('method_near_calls', true) ? ' (Far)' : ' (Near)';
+	var calls = JSON.parse(link.dataset.allCalls);
+	Object.keys(calls).forEach(function (title) {
+		if (title.endsWith(unwantedSuffix)) delete calls[title];
+	});
+	parameters.set('calls', JSON.stringify(calls));
+	link.hash = parameters.toString();
+};
+
+window.addEventListener('bl:page:finished', updatePracticeCalls);
+window.addEventListener('bl:setting:changed', updatePracticeCalls);
+updatePracticeCalls();
+
 window.addEventListener('bl:tab:activated', function (event) {
 	if (!active || gridContainerEl.id !== event.detail?.panel) {
 		return;
