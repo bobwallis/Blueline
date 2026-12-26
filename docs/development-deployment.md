@@ -25,7 +25,7 @@ Open the repository in Visual Studio Code and choose **Reopen in Container** whe
 
 `./bin/provision` is idempotent where possible. In development it:
 
-- Updates Debian packages and installs PHP, Composer, Symfony CLI, PostgreSQL, FrankenPHP, Chromium, locale and timezone packages.
+- Updates Debian packages and installs PHP, the latest stable Composer 2 release, Symfony CLI, PostgreSQL, FrankenPHP, Chromium, locale and timezone packages.
 - Sets the locale and timezone to the UK, installs PHP/npm dependencies with compatible npm security fixes, configures PHP OPcache and tunes PostgreSQL for the application workload.
 - Generates `APP_SECRET` and writes `DATABASE_URL`, `APP_ENV=dev`, `FRANKENPHP_PORT`, `IMAGESERVER_PORT` and `DEFAULT_URI` to `.env.local`.
 - Generates a managed Caddyfile for loopback HTTP and FrankenPHP worker mode.

@@ -378,6 +378,7 @@ if [ -n "$STATIC_FILES_ROOT" ]; then
 		exit 1
 	fi
 	_static_links="$(mktemp)"
+	trap 'rm -f -- "$_static_links"' EXIT
 	if ! find "$_static_root" -type l -print0 > "$_static_links"; then
 		rm -f "$_static_links"
 		echo "$_static_root_error" >&2
@@ -391,6 +392,7 @@ if [ -n "$STATIC_FILES_ROOT" ]; then
 		case "$_static_target" in "$_static_root/"*) ;; *) _static_valid=false; break ;; esac
 	done < "$_static_links"
 	rm -f "$_static_links"
+	trap - EXIT
 	if [ "$_static_valid" = false ]; then
 		echo "$_static_root_error" >&2
 		exit 1
@@ -588,9 +590,24 @@ if [ "$APP_ENV" = dev ] || [ "$NOSERVER_ARG" = false ]; then
 fi
 
 # Postgres client, plus PHP 8.4 and extensions (Debian Trixie default — no extra apt source needed)
-sudo_notice "Install PostgreSQL client, Composer and PHP packages." apt-get install -y -q --no-install-recommends \
+sudo_notice "Install PostgreSQL client and PHP packages." apt-get install -y -q --no-install-recommends \
 	postgresql-client-17 \
-	composer php8.4-cli php8.4-opcache php8.4-pgsql php8.4-mbstring php8.4-xml php8.4-curl
+	php8.4-cli php8.4-opcache php8.4-pgsql php8.4-mbstring php8.4-xml php8.4-curl
+
+# Install the current stable Composer 2 release; Debian's packaged Composer can lag upstream fixes.
+_composer_tmp="$(mktemp -d)"
+trap 'rm -f "$_composer_tmp/composer-setup.php"; rmdir "$_composer_tmp"' EXIT
+_composer_installer="$_composer_tmp/composer-setup.php"
+_composer_checksum="$(curl -fsSL https://composer.github.io/installer.sig)"
+curl -fsSL https://getcomposer.org/installer -o "$_composer_installer"
+if ! printf '%s  %s\n' "$_composer_checksum" "$_composer_installer" | sha384sum --check --status; then
+	echo "ERROR: Composer installer checksum verification failed." >&2
+	exit 1
+fi
+sudo_notice "Install the latest stable Composer 2 release." php "$_composer_installer" --install-dir=/usr/local/bin --filename=composer --2
+rm -f "$_composer_installer"
+rmdir "$_composer_tmp"
+trap - EXIT
 
 if [ "$APP_ENV" = "dev" ]; then
 	# Install some CLI tools used by VS Code
@@ -1117,6 +1134,7 @@ EOF
 
 	_desired_caddyfile="$(generate_caddyfile)"
 	_caddy_candidate="$(mktemp)"
+	trap 'rm -f -- "$_caddy_candidate"' EXIT
 	printf '%s\n' "$_desired_caddyfile" > "$_caddy_candidate"
 	if ! frankenphp adapt --config "$_caddy_candidate" --adapter caddyfile >/dev/null; then
 		rm -f "$_caddy_candidate"
@@ -1124,6 +1142,7 @@ EOF
 		exit 1
 	fi
 	rm -f "$_caddy_candidate"
+	trap - EXIT
 
 	if [ ! -f "$REPO_ROOT/Caddyfile" ] || ! diff -q <(echo "$_desired_caddyfile") "$REPO_ROOT/Caddyfile" > /dev/null 2>&1; then
 		echo "$_desired_caddyfile" > "$REPO_ROOT/Caddyfile"

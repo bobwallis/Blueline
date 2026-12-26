@@ -17,7 +17,7 @@ return [
         'entrypoint' => true,
     ],
     'es-module-shims' => [
-        'version' => '2.8.0',
+        'version' => '2.8.4',
     ],
     'choices.js' => [
         'version' => '11.2.4',
