@@ -695,6 +695,33 @@ class Touches {
 		linePanel.tabIndex = 0;
 		panels.append(linePanel);
 		tabOptions.push({ title: 'Line', content: linePanel.id });
+		if (this.config.stage <= 16) {
+			const touchSequence = layouts.leads.flatMap(lead => lead.word).map(call => {
+				const definition = this.method.calls[call];
+				return call === 0 ? 'p' : definition.symbol === '-' ? 'b' : definition.symbol;
+			}).join('');
+			const nearCalls = !!LocalStorage.getSetting('method_near_calls', true);
+			const unwantedSuffix = nearCalls ? ' (Far)' : ' (Near)';
+			const calls = Object.fromEntries(Object.entries(this.config.calls || {}).filter(([name]) => !name.endsWith(unwantedSuffix)));
+			const practiceURL = new URL('https://bobwallis.github.io/MethodTutor/');
+			practiceURL.hash = new URLSearchParams({
+				title: this.config.title,
+				notation: this.config.notation,
+				stage: String(this.config.stage),
+				ruleoffs: JSON.stringify(this.config.ruleOffs),
+				calls: JSON.stringify(calls),
+				length: 'touch',
+				touchMode: 'sequence',
+				touchSequence,
+				allowMethodSelection: 'false',
+			}).toString();
+			tabOptions.push({
+				title: 'Practice',
+				content: 'touch_practice',
+				external: practiceURL.toString(),
+				onclick: 'window.open(this.href,\'targetWindow\',\'toolbar=no,location=no,status=no,menubar=no,scrollbars=no,resizable=yes,width=500,height=650\');return false;',
+			});
+		}
 		// Writing out a long touch is comparatively expensive, so wait until
 		// the tab is first opened. Rotation changes rebuild the whole dialog.
 		this.renderLine = () => {
