@@ -38,6 +38,36 @@ generate_service_worker() {
 	fi
 }
 
+update_caddyfile() {
+	local candidate
+	candidate="$(mktemp)"
+	trap 'rm -f -- "$candidate"' EXIT
+	printf '%s\n' "$1" > "$candidate"
+	if ! frankenphp fmt --overwrite "$candidate"; then
+		rm -f "$candidate"
+		trap - EXIT
+		echo "ERROR: Failed to format generated Caddy configuration." >&2
+		return 1
+	fi
+	if ! frankenphp adapt --config "$candidate" --adapter caddyfile >/dev/null; then
+		rm -f "$candidate"
+		trap - EXIT
+		echo "ERROR: Generated Caddy configuration is invalid." >&2
+		return 1
+	fi
+
+	if [ ! -f "$REPO_ROOT/Caddyfile" ] || ! diff -q "$candidate" "$REPO_ROOT/Caddyfile" > /dev/null 2>&1; then
+		cat "$candidate" > "$REPO_ROOT/Caddyfile"
+		echo "  Caddyfile updated at $REPO_ROOT/Caddyfile."
+		CADDYFILE_CHANGED=true
+	else
+		echo "  Caddyfile already up to date — skipping."
+		CADDYFILE_CHANGED=false
+	fi
+	rm -f "$candidate"
+	trap - EXIT
+}
+
 is_valid_port() {
 	[[ "$1" =~ ^[0-9]{1,5}$ ]] && (( 10#$1 >= 1 && 10#$1 <= 65535 ))
 }

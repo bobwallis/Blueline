@@ -27,7 +27,7 @@ From the repository root, review the script's current help and then select the o
 Provisioning is idempotent where possible. Shared package, locale, dependency and environment setup is described in the [development guide](development-deployment.md#provisioning-behavior). Production-specific actions include:
 
 - Configuring and enabling the local PostgreSQL service and database schema, including `fuzzystrmatch`, unless `--nodatabase` is used.
-- Generating the managed Caddyfile and enabling `blueline.service` for FrankenPHP worker mode.
+- Generating, formatting and validating the managed Caddyfile and enabling `blueline.service` for FrankenPHP worker mode.
 - Running FrankenPHP and the renderer as separate unprivileged service accounts.
 - Enabling `blueline-image.service` with a CPU quota and a bounded queue.
 - Setting up or updating the Cloudflare Tunnel for the `cloudflared` profile.

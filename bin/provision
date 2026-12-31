@@ -1133,25 +1133,7 @@ EOF
 	}
 
 	_desired_caddyfile="$(generate_caddyfile)"
-	_caddy_candidate="$(mktemp)"
-	trap 'rm -f -- "$_caddy_candidate"' EXIT
-	printf '%s\n' "$_desired_caddyfile" > "$_caddy_candidate"
-	if ! frankenphp adapt --config "$_caddy_candidate" --adapter caddyfile >/dev/null; then
-		rm -f "$_caddy_candidate"
-		echo "ERROR: Generated Caddy configuration is invalid." >&2
-		exit 1
-	fi
-	rm -f "$_caddy_candidate"
-	trap - EXIT
-
-	if [ ! -f "$REPO_ROOT/Caddyfile" ] || ! diff -q <(echo "$_desired_caddyfile") "$REPO_ROOT/Caddyfile" > /dev/null 2>&1; then
-		echo "$_desired_caddyfile" > "$REPO_ROOT/Caddyfile"
-		echo "  Caddyfile updated at $REPO_ROOT/Caddyfile."
-		CADDYFILE_CHANGED=true
-	else
-		echo "  Caddyfile already up to date — skipping."
-		CADDYFILE_CHANGED=false
-	fi
+	update_caddyfile "$_desired_caddyfile"
 
 	if [ "$APP_ENV" = "prod" ]; then
 		for _service_user in blueline-web blueline-image; do
