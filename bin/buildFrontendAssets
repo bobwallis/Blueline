@@ -7,6 +7,8 @@ while [ -h "$SOURCE" ] ; do SOURCE="$(readlink "$SOURCE")"; done
 d="$( cd -P "$( dirname "$SOURCE" )" && pwd )"
 repo_root="$( cd "$d/.." && pwd )"
 cd "$repo_root"
+REPO_ROOT="$repo_root"
+. "$REPO_ROOT/bin/deployment-functions"
 
 # Parse options and resolve APP_ENV.
 ENV_LOCAL_FILE="$repo_root/.env.local"
@@ -77,11 +79,6 @@ else
 	fi
 fi
 
-DATABASE_UPDATE=""
-if [ -f "$ENV_LOCAL_FILE" ]; then
-	DATABASE_UPDATE="$(sed -nE 's/^[[:space:]]*DATABASE_UPDATE[[:space:]]*=[[:space:]]*//p' "$ENV_LOCAL_FILE" | tail -n 1 | sed -E 's/[[:space:]]*$//' | sed -E 's/^"(.*)"$/\1/; s/^\x27(.*)\x27$/\1/')"
-fi
-
 mkdir -p public
 
 # Clean generated frontend outputs to avoid stale hashed imports.
@@ -99,12 +96,16 @@ symfony console importmap:install
 if [ "$APP_ENV" = "prod" ]; then
 	symfony console asset-map:compile --env=prod
 	symfony console assets:compress public/favicon.svg --env=prod
+	DATABASE_UPDATE="$(APP_ENV=prod symfony php -r '
+		require "vendor/autoload.php";
+		(new Symfony\Component\Dotenv\Dotenv())->loadEnv(".env");
+		echo $_SERVER["DATABASE_UPDATE"] ?? "";
+	')"
 	if [ -z "$DATABASE_UPDATE" ]; then
 		DATABASE_UPDATE="$(date +%s)"
-		echo "DATABASE_UPDATE not found in .env.local; defaulting service worker version to current UNIX timestamp ($DATABASE_UPDATE)."
+		echo "DATABASE_UPDATE is not set; defaulting service worker version to current UNIX timestamp ($DATABASE_UPDATE)."
 	fi
-	DATABASE_UPDATE_ESCAPED="$(printf '%s' "$DATABASE_UPDATE" | sed -e 's/[|&]/\\&/g')"
-	sed "s|{\$DATABASE_UPDATE}|$DATABASE_UPDATE_ESCAPED|g" assets/js/service_worker.js > public/service_worker.js
+	generate_service_worker "$DATABASE_UPDATE"
 else
 	echo "APP_ENV=$APP_ENV: skipping precompile in non-prod so asset changes reload automatically."
 	echo "To force precompile, run with --env=prod."

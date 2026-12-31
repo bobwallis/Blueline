@@ -7,6 +7,100 @@ use Symfony\Component\Process\Process;
 
 class ConfigurationTest extends TestCase
 {
+    public function testProductionServiceWorkerTracksSuccessfulDataImports(): void
+    {
+        $directory = sys_get_temp_dir().'/blueline-worker-'.bin2hex(random_bytes(6));
+        mkdir($directory, 0700);
+        foreach (['bin', 'assets', 'assets/images', 'assets/js', 'public'] as $child) {
+            mkdir($directory.'/'.$child, 0700);
+        }
+        try {
+            $root = dirname(__DIR__, 2);
+            foreach (['buildFrontendAssets', 'deployment-functions', 'fetchAndImportData'] as $script) {
+                copy($root.'/bin/'.$script, $directory.'/bin/'.$script);
+            }
+            foreach (['images/favicon.ico', 'images/favicon.svg', 'js/service_worker.js'] as $asset) {
+                copy($root.'/assets/'.$asset, $directory.'/assets/'.$asset);
+            }
+            symlink($root.'/vendor', $directory.'/vendor');
+            file_put_contents($directory.'/.env', "APP_ENV=prod\nDATABASE_UPDATE=100\n");
+            file_put_contents($directory.'/.env.local', "DATABASE_UPDATE=200\n");
+            file_put_contents($directory.'/.env.prod.local', "DATABASE_UPDATE=300\n");
+            file_put_contents($directory.'/.env.maintenance.local', "DATABASE_URL=postgresql://maintenance\n");
+            chmod($directory.'/.env.maintenance.local', 0600);
+            file_put_contents($directory.'/bin/symfony', <<<'BASH'
+#!/bin/bash
+printf '%s\n' "$*" >> "$CALL_LOG"
+if [ "$1" = php ]; then
+    shift
+    exec php "$@"
+fi
+if [[ "$*" == *blueline:importMethodExtras* ]] && [ "${FAIL_IMPORT:-0}" = 1 ]; then
+    exit 1
+fi
+if [ "$1" = composer ] && [ "$2" = dump-env ]; then
+    : > .env.local.php
+fi
+BASH);
+            file_put_contents($directory.'/bin/date', "#!/bin/bash\nprintf '%s\\n' \"\$DATE_VALUE\"\n");
+            file_put_contents($directory.'/bin/setfacl', "#!/bin/bash\nexit 0\n");
+            file_put_contents($directory.'/bin/id', "#!/bin/bash\nexit 1\n");
+            foreach (['symfony', 'date', 'setfacl', 'id'] as $command) {
+                chmod($directory.'/bin/'.$command, 0700);
+            }
+            $environment = [
+                'PATH' => $directory.'/bin:'.getenv('PATH'),
+                'CALL_LOG' => $directory.'/calls',
+                'DATE_VALUE' => '400',
+                'DATABASE_UPDATE' => false,
+                'DATABASE_URL' => false,
+                'SYMFONY_DOTENV_VARS' => false,
+            ];
+            $build = new Process(['bash', $directory.'/bin/buildFrontendAssets', '--env=prod'], $directory, $environment);
+            $build->run();
+            $this->assertTrue($build->isSuccessful(), $build->getErrorOutput());
+            $this->assertStringContainsString("var version = '300';", file_get_contents($directory.'/public/service_worker.js'));
+            $this->assertSame(0644, fileperms($directory.'/public/service_worker.js') & 0777);
+
+            $import = new Process(['bash', $directory.'/bin/fetchAndImportData', '--env=prod', '--nopull'], $directory, $environment);
+            $import->run();
+            $this->assertTrue($import->isSuccessful(), $import->getErrorOutput());
+            $this->assertStringContainsString("DATABASE_UPDATE=400\n", file_get_contents($directory.'/.env.prod.local'));
+            $this->assertStringContainsString("var version = '400';", file_get_contents($directory.'/public/service_worker.js'));
+            $this->assertSame(1, substr_count(file_get_contents($directory.'/calls'), 'asset-map:compile'));
+
+            $build->run();
+            $this->assertTrue($build->isSuccessful(), $build->getErrorOutput());
+            $this->assertStringContainsString("var version = '400';", file_get_contents($directory.'/public/service_worker.js'));
+
+            $failedImport = new Process(
+                ['bash', $directory.'/bin/fetchAndImportData', '--env=prod', '--nopull'],
+                $directory,
+                array_merge($environment, ['FAIL_IMPORT' => '1', 'DATE_VALUE' => '500']),
+            );
+            $failedImport->run();
+            $this->assertFalse($failedImport->isSuccessful());
+            $this->assertStringContainsString("DATABASE_UPDATE=400\n", file_get_contents($directory.'/.env.prod.local'));
+            $this->assertStringContainsString("var version = '400';", file_get_contents($directory.'/public/service_worker.js'));
+        } finally {
+            foreach ([
+                'bin/buildFrontendAssets', 'bin/deployment-functions', 'bin/fetchAndImportData',
+                'bin/symfony', 'bin/date', 'bin/setfacl', 'bin/id',
+                'assets/images/favicon.ico', 'assets/images/favicon.svg', 'assets/js/service_worker.js',
+                'public/favicon.ico', 'public/favicon.svg', 'public/service_worker.js',
+                '.env', '.env.local', '.env.prod.local', '.env.maintenance.local', '.env.local.php', 'calls', 'vendor',
+            ] as $file) {
+                if (is_file($directory.'/'.$file) || is_link($directory.'/'.$file)) {
+                    unlink($directory.'/'.$file);
+                }
+            }
+            foreach (['assets/images', 'assets/js', 'assets', 'bin', 'public'] as $child) {
+                rmdir($directory.'/'.$child);
+            }
+            rmdir($directory);
+        }
+    }
+
     public function testDatabasePreflightRejectsConflictsBeforeStoppingServices(): void
     {
         $directory = sys_get_temp_dir().'/blueline-preflight-'.bin2hex(random_bytes(6));

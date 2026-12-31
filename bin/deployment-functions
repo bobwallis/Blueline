@@ -23,6 +23,21 @@ upsert_env_value() {
 	mv "$tmp_file" "$file"
 }
 
+generate_service_worker() {
+	local version="$1" tmp_file
+	if [[ ! "$version" =~ ^[0-9]+$ ]]; then
+		echo "ERROR: DATABASE_UPDATE must be a UNIX timestamp." >&2
+		return 1
+	fi
+	tmp_file="$(mktemp "$REPO_ROOT/public/.service_worker.js.XXXXXX")"
+	if ! sed "s|{\$DATABASE_UPDATE}|$version|g" "$REPO_ROOT/assets/js/service_worker.js" > "$tmp_file" ||
+		! chmod 0644 "$tmp_file" ||
+		! mv "$tmp_file" "$REPO_ROOT/public/service_worker.js"; then
+		rm -f "$tmp_file"
+		return 1
+	fi
+}
+
 is_valid_port() {
 	[[ "$1" =~ ^[0-9]{1,5}$ ]] && (( 10#$1 >= 1 && 10#$1 <= 65535 ))
 }

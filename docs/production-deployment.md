@@ -59,7 +59,7 @@ Provisioning does not populate the database. Import or refresh method data with:
 ./bin/fetchAndImportData --env=prod
 ```
 
-The standard update workflow also imports data unless `--nodata` is supplied.
+The standard update workflow also imports data unless `--nodata` is supplied. After a successful production import, the service worker is regenerated with the new database timestamp so browsers can refresh cached pages.
 
 ## Ongoing updates
 

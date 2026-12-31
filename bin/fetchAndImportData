@@ -108,7 +108,8 @@ else
 	DATABASE_UPDATE_FILE="$REPO_ROOT/.env.${APP_ENV}.local"
 fi
 touch "$DATABASE_UPDATE_FILE"
-upsert_env_value DATABASE_UPDATE "$(date +%s)" "$DATABASE_UPDATE_FILE"
+DATABASE_UPDATE="$(date +%s)"
+upsert_env_value DATABASE_UPDATE "$DATABASE_UPDATE" "$DATABASE_UPDATE_FILE"
 if [ "$APP_ENV" = prod ]; then
 	unset DATABASE_URL
 	dump_runtime_environment
@@ -120,4 +121,5 @@ if [ "$APP_ENV" = prod ]; then
 	else
 		echo "Production environment refreshed. Restart your manually managed web server to apply it."
 	fi
+	generate_service_worker "$DATABASE_UPDATE"
 fi

@@ -65,7 +65,7 @@ The service worker supports previously visited document pages when the network i
 - The frontend can prefetch same-origin HTML pages in chromeless form, with a timeout, on link mouseover. In-app link clicks reuse a cached or in-flight prefetch when its response permits caching and is within its HTTP max age; other page requests continue to use the network. A click waiting for an in-flight prefetch is not subject to the prefetch-only timeout.
 - When a new worker takes control, the page may reload once. The frontend suppresses this automatic reload when available connection signals indicate data-saving or a slow connection; if the Network Information API is unavailable, it allows the reload.
 
-Offline support is limited to pages already cached or available from a previous cache; it does not preload the whole database or similar. Cache Storage entries are versioned by the database update timestamp embedded when production assets are built; a data import or site deployment does not by itself rebuild the service worker or automatically invalidate its cache.
+Offline support is limited to pages already cached or available from a previous cache; it does not preload the whole database or similar. Cache Storage entries are versioned by the database update timestamp embedded in the production service worker. Production asset builds and successful data imports regenerate the worker; after an import, browsers update it and use a new cache.
 
 ## Change guidelines
 
